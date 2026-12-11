@@ -1,8 +1,9 @@
 /**
- * Sistem Kutipan Yuran Kelab Staf - Frontend Logic, PDF Generator & GAS Sync
+ * Sistem Kutipan Yuran Kelab Staf - Frontend Logic, Layout Toggle, Magic Link, Overpayment & Data Protection
  */
 
 const STORAGE_KEY = 'kelab_staf_yuran_v1';
+const LAYOUT_KEY = 'kelab_staf_layout_mode';
 const MONTHS_SHORT = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'O', 'S', 'O', 'N', 'D'];
 const MONTHS_FULL = [
   'Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun',
@@ -34,10 +35,14 @@ let editingMemberId = null;
 let memberTabStatus = 'aktif';
 let jadualFilter = 'all';
 let finFilter = 'all';
+let currentLayoutMode = 'mobile';
+let pendingDangerAction = null;
 
 // ==================== INITIALIZATION ====================
 document.addEventListener('DOMContentLoaded', () => {
+  initLayoutMode();
   loadLocalState();
+  checkMagicLinkParam();
   populateMonthSelects();
   bindEvents();
   renderAll();
@@ -47,6 +52,59 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 });
 
+// ==================== 1. LAPTOP vs MOBILE LAYOUT TOGGLE ====================
+function initLayoutMode() {
+  const savedMode = localStorage.getItem(LAYOUT_KEY);
+  if (savedMode === 'laptop' || savedMode === 'mobile') {
+    currentLayoutMode = savedMode;
+  } else {
+    currentLayoutMode = window.innerWidth >= 768 ? 'laptop' : 'mobile';
+  }
+  applyLayoutMode(currentLayoutMode, false);
+}
+
+function applyLayoutMode(mode, save = true) {
+  currentLayoutMode = mode;
+  const shell = document.getElementById('app-shell');
+  const toggleBtn = document.getElementById('btn-toggle-layout');
+
+  if (mode === 'laptop') {
+    shell.classList.remove('mode-mobile');
+    shell.classList.add('mode-laptop');
+    document.body.classList.add('desktop-modal');
+    toggleBtn.textContent = '📱 Mobile';
+    toggleBtn.title = 'Tukar ke Paparan Mobile';
+  } else {
+    shell.classList.remove('mode-laptop');
+    shell.classList.add('mode-mobile');
+    document.body.classList.remove('desktop-modal');
+    toggleBtn.textContent = '💻 Laptop';
+    toggleBtn.title = 'Tukar ke Paparan Laptop';
+  }
+
+  if (save) {
+    localStorage.setItem(LAYOUT_KEY, mode);
+  }
+}
+
+// ==================== 2. MAGIC LINK (?gas=...) AUTO-CONNECT ====================
+function checkMagicLinkParam() {
+  const params = new URLSearchParams(window.location.search);
+  const gasParam = params.get('gas');
+  if (gasParam && gasParam.trim().startsWith('https://script.google.com/')) {
+    state.settings.gasUrl = gasParam.trim();
+    saveLocalState();
+    showToast('Pautan Google Sheets disambungkan secara automatik!');
+  }
+}
+
+function getMagicLinkUrl() {
+  if (!state.settings.gasUrl) return '';
+  const baseUrl = window.location.origin + window.location.pathname;
+  return `${baseUrl}?gas=${encodeURIComponent(state.settings.gasUrl)}`;
+}
+
+// ==================== STORAGE & DEMO SEED ====================
 function loadLocalState() {
   const saved = localStorage.getItem(STORAGE_KEY);
   if (saved) {
@@ -61,12 +119,22 @@ function loadLocalState() {
       console.error('Gagal baca localStorage:', e);
     }
   } else {
-    seedDemoData();
+    // Aplikasi baharu bermula kosong (0 rekod) bagi mengelakkan data contoh bercampur
+    saveLocalState();
   }
 }
 
 function saveLocalState() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+
+function hasRealRecords() {
+  return (
+    state.members.length > 0 ||
+    state.payments.length > 0 ||
+    state.expenses.length > 0 ||
+    state.donations.length > 0
+  );
 }
 
 function seedDemoData() {
@@ -100,6 +168,137 @@ function seedDemoData() {
   saveLocalState();
 }
 
+// ==================== BACKUP & RESTORE (JSON) ====================
+function downloadJsonBackup(isAuto = false) {
+  const payload = {
+    exportedAt: new Date().toISOString(),
+    app: 'Sistem Kutipan Yuran Kelab Staf',
+    data: state
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const stamp = todayISO();
+  a.href = url;
+  a.download = isAuto
+    ? `AUTO-BACKUP-kelab-staf-${stamp}.json`
+    : `backup-kelab-staf-${stamp}.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function handleRestoreJsonFile(event) {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    try {
+      const parsed = JSON.parse(e.target.result);
+      const restored = parsed.data ? parsed.data : parsed;
+
+      if (!Array.isArray(restored.members) || !Array.isArray(restored.payments)) {
+        showToast('Format fail sandaran JSON tidak sah.');
+        return;
+      }
+
+      const currentGasUrl = state.settings.gasUrl;
+      state.members = restored.members || [];
+      state.payments = restored.payments || [];
+      state.expenses = restored.expenses || [];
+      state.donations = restored.donations || [];
+      if (restored.settings) {
+        state.settings = {
+          ...state.settings,
+          ...restored.settings,
+          gasUrl: restored.settings.gasUrl || currentGasUrl
+        };
+      }
+
+      saveLocalState();
+      pushToGas();
+      renderAll();
+      showToast('Data berjaya dipulihkan daripada fail sandaran!');
+    } catch (err) {
+      console.error(err);
+      showToast('Gagal membaca fail sandaran JSON.');
+    } finally {
+      event.target.value = '';
+    }
+  };
+  reader.readAsText(file);
+}
+
+// ==================== TYPE-TO-CONFIRM DANGER MODAL ====================
+function openDangerConfirmModal(actionType) {
+  const titleEl = document.getElementById('danger-modal-title');
+  const descEl = document.getElementById('danger-modal-desc');
+  const backupNoticeEl = document.getElementById('danger-backup-notice');
+  const promptEl = document.getElementById('danger-keyword-prompt');
+  const inputEl = document.getElementById('danger-confirm-input');
+  const execBtn = document.getElementById('btn-execute-danger-action');
+
+  const recordsExist = hasRealRecords();
+  backupNoticeEl.classList.toggle('hidden', !recordsExist);
+
+  if (actionType === 'loadDemo') {
+    pendingDangerAction = { type: 'loadDemo', keyword: 'CONTOH' };
+    titleEl.textContent = '⚠️ Sahkan Muatkan Data Contoh';
+    descEl.innerHTML = 'Semua senarai ahli, bayaran yuran, dan kewangan semasa akan <strong>digantikan dengan data contoh</strong> (dan disegerakkan jika Google Sheets aktif).';
+    promptEl.innerHTML = 'Taip perkataan <strong>CONTOH</strong> di bawah untuk mengaktifkan butang pengesahan:';
+    execBtn.textContent = 'Muatkan Data Contoh';
+  } else {
+    pendingDangerAction = { type: 'clearData', keyword: 'PADAM' };
+    titleEl.textContent = '🚨 Sahkan Kosongkan Semua Data';
+    descEl.innerHTML = 'Semua rekod ahli, bayaran yuran, perbelanjaan, dan sumbangan akan <strong>dipadamkan sepenuhnya</strong>.';
+    promptEl.innerHTML = 'Taip perkataan <strong>PADAM</strong> di bawah untuk mengaktifkan butang pengesahan:';
+    execBtn.textContent = 'Kosongkan Semua Data';
+  }
+
+  inputEl.value = '';
+  execBtn.disabled = true;
+  document.getElementById('modal-danger-confirm').classList.remove('hidden');
+  setTimeout(() => inputEl.focus(), 100);
+}
+
+function executePendingDangerAction() {
+  if (!pendingDangerAction) return;
+  const inputVal = document.getElementById('danger-confirm-input').value.trim().toUpperCase();
+  if (inputVal !== pendingDangerAction.keyword) return;
+
+  const hadRecords = hasRealRecords();
+  if (hadRecords) {
+    downloadJsonBackup(true);
+  }
+
+  if (pendingDangerAction.type === 'loadDemo') {
+    seedDemoData();
+    pushToGas();
+    renderAll();
+    document.getElementById('modal-danger-confirm').classList.add('hidden');
+    showToast(hadRecords
+      ? 'Sandaran auto dimuat turun & data contoh dimuatkan!'
+      : 'Data contoh berjaya dimuatkan!');
+  } else if (pendingDangerAction.type === 'clearData') {
+    state.members = [];
+    state.payments = [];
+    state.expenses = [];
+    state.donations = [];
+    selectedMemberId = null;
+    saveLocalState();
+    pushToGas();
+    renderAll();
+    document.getElementById('modal-danger-confirm').classList.add('hidden');
+    showToast(hadRecords
+      ? 'Sandaran auto dimuat turun & semua data telah dikosongkan.'
+      : 'Semua data telah dikosongkan.');
+  }
+
+  pendingDangerAction = null;
+}
+
 // ==================== CALCULATIONS ====================
 function getMemberStats(member) {
   const fee = Number(state.settings.monthlyFee) || 10;
@@ -116,7 +315,6 @@ function getMemberStats(member) {
     .filter(p => p.memberId === member.id)
     .reduce((sum, p) => sum + Number(p.amount), 0);
 
-  // Elapsed months up to current month (if active year)
   const now = new Date();
   const sysYear = Number(state.settings.year);
   const cutoffMonth = sysYear < now.getFullYear() ? 12 : (sysYear > now.getFullYear() ? 1 : now.getMonth() + 1);
@@ -127,7 +325,6 @@ function getMemberStats(member) {
   const arrearsMonthsCount = Math.ceil(arrearsToDate / fee);
   const annualBalance = Math.max(0, annualDue - totalPaid);
 
-  // Build 12-month breakdown
   let pool = totalPaid;
   const monthCells = [];
   for (let m = 1; m <= 12; m++) {
@@ -225,7 +422,6 @@ function renderDashboard() {
   const activeMembers = state.members.filter(m => m.status === 'aktif');
   const allStats = activeMembers.map(m => ({ member: m, stats: getMemberStats(m) }));
 
-  // Total collected includes all payments recorded for the session
   const totalCollected = state.payments.reduce((s, p) => s + Number(p.amount), 0);
   const annualTarget = state.members.reduce((s, m) => s + getMemberStats(m).annualDue, 0);
   const pct = annualTarget > 0 ? Math.min(100, Math.round((totalCollected / annualTarget) * 100)) : 0;
@@ -242,18 +438,22 @@ function renderDashboard() {
   document.getElementById('dash-paid-full-count').textContent = `${paidFullCount}/${activeMembers.length}`;
   document.getElementById('dash-total-arrears').textContent = `RM ${formatNum(totalArrears)}`;
 
-  // Perlu tindakan list
+  const listEl = document.getElementById('dash-action-list');
+  if (activeMembers.length === 0) {
+    listEl.innerHTML = `<div class="form-card" style="text-align:center;color:#64748b;">Belum ada ahli didaftarkan. Pergi ke tab <strong>Ahli</strong> untuk menambah atau import senarai guru.</div>`;
+    return;
+  }
+
   const needAction = allStats
     .filter(x => x.stats.arrearsToDate > 0)
     .sort((a, b) => b.stats.arrearsToDate - a.stats.arrearsToDate);
 
-  const listEl = document.getElementById('dash-action-list');
   if (needAction.length === 0) {
     listEl.innerHTML = `<div class="form-card" style="text-align:center;color:#16a34a;font-weight:700;">🎉 Semua ahli aktif telah menjelaskan yuran semasa!</div>`;
     return;
   }
 
-  listEl.innerHTML = needAction.slice(0, 6).map(({ member, stats }) => `
+  listEl.innerHTML = needAction.slice(0, 8).map(({ member, stats }) => `
     <div class="item-card" onclick="jumpToPayment('${member.id}')">
       <div class="avatar-circle">${getInitials(member.name)}</div>
       <div class="item-main">
@@ -279,6 +479,11 @@ function renderJadual() {
     });
 
   const tbody = document.getElementById('jadual-table-body');
+  if (rows.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="15" style="padding:20px;color:#64748b;">Tiada rekod ahli untuk dipaparkan.</td></tr>`;
+    return;
+  }
+
   tbody.innerHTML = rows.map(({ member, stats }) => {
     const cellsHtml = stats.monthCells.map(c => {
       if (c.status === 'paid') return `<td class="cell-paid">✓</td>`;
@@ -303,6 +508,11 @@ function renderRekodMemberList() {
   const activeMembers = state.members.filter(m => m.status === 'aktif' && m.name.toLowerCase().includes(q));
 
   const listEl = document.getElementById('rekod-member-list');
+  if (activeMembers.length === 0) {
+    listEl.innerHTML = `<div class="locked-placeholder">Tiada ahli aktif dijumpai.</div>`;
+    return;
+  }
+
   listEl.innerHTML = activeMembers.map(m => {
     const stats = getMemberStats(m);
     const badge = stats.annualBalance > 0
@@ -394,17 +604,38 @@ function setPaymentAmount(val) {
   updateCoveredPreview();
 }
 
+// ==================== 3. REAL-TIME OVERPAYMENT DETECTION ====================
 function updateCoveredPreview() {
   const member = state.members.find(m => m.id === selectedMemberId);
   const amt = Number(document.getElementById('pay-amount').value) || 0;
   const preview = document.getElementById('pay-covered-preview');
+  const overpayBox = document.getElementById('overpayment-alert-box');
+
   if (!member || amt <= 0) {
     preview.textContent = 'Masukkan jumlah bayaran untuk lihat bulan diliputi.';
+    overpayBox.classList.add('hidden');
     return;
   }
+
   const stats = getMemberStats(member);
   const covered = calculateMonthsCoveredText(member, stats.totalPaid, amt);
   preview.textContent = `Bulan diliputi: ${covered}`;
+
+  const excess = amt - stats.annualBalance;
+  if (excess > 0) {
+    overpayBox.classList.remove('hidden');
+    document.getElementById('overpay-excess-text').textContent = `RM ${excess.toFixed(2)}`;
+    document.getElementById('overpay-bal-text').textContent = `RM ${stats.annualBalance.toFixed(2)}`;
+
+    document.getElementById('lbl-overpay-donation').innerHTML =
+      `Masukkan lebihan (<strong>RM ${excess.toFixed(2)}</strong>) ke dalam <strong>Sumbangan</strong> (Yuran direkod: RM ${stats.annualBalance.toFixed(2)})`;
+    document.getElementById('lbl-overpay-cap').innerHTML =
+      `Hadkan bayaran kepada baki yuran (<strong>RM ${stats.annualBalance.toFixed(2)}</strong>) sahaja (baki tunai dipulangkan)`;
+    document.getElementById('lbl-overpay-full').innerHTML =
+      `Rekodkan jumlah penuh (<strong>RM ${amt.toFixed(2)}</strong>) sebagai bayaran yuran`;
+  } else {
+    overpayBox.classList.add('hidden');
+  }
 }
 
 function renderAhliList() {
@@ -455,7 +686,6 @@ function renderKewangan() {
   document.getElementById('fin-total-donations').textContent = `RM ${fin.totalDonations.toFixed(2)}`;
   document.getElementById('fin-total-expenses').textContent = `RM ${fin.totalExpenses.toFixed(2)}`;
 
-  // Combine expenses and donations into unified chronological ledger
   const combined = [
     ...state.expenses.map(e => ({
       type: 'expense',
@@ -506,6 +736,44 @@ function renderSettingsForm() {
   document.getElementById('set-treasurer-name').value = state.settings.treasurerName;
   document.getElementById('set-auditor-name').value = state.settings.auditorName;
   document.getElementById('set-gas-url').value = state.settings.gasUrl || '';
+
+  // Magic Link & QR display
+  const magicSection = document.getElementById('magic-link-section');
+  const qrContainer = document.getElementById('magic-link-qr');
+  const hasGasUrl = Boolean(state.settings.gasUrl && state.settings.gasUrl.trim());
+
+  if (hasGasUrl) {
+    const magicUrl = getMagicLinkUrl();
+    magicSection.classList.remove('hidden');
+    document.getElementById('magic-link-input').value = magicUrl;
+    qrContainer.innerHTML = '';
+    if (typeof QRCode !== 'undefined') {
+      new QRCode(qrContainer, {
+        text: magicUrl,
+        width: 96,
+        height: 96,
+        colorDark: '#0f172a',
+        colorLight: '#ffffff'
+      });
+    }
+  } else {
+    magicSection.classList.add('hidden');
+  }
+
+  // Auto-hide "Muatkan Data Contoh" when real records exist OR Google Sheets URL is connected
+  const loadDemoBtn = document.getElementById('btn-load-demo');
+  const demoHiddenNote = document.getElementById('demo-hidden-note');
+  const dangerContainer = document.getElementById('danger-zone-buttons');
+
+  if (hasRealRecords() || hasGasUrl) {
+    loadDemoBtn.classList.add('hidden');
+    demoHiddenNote.classList.remove('hidden');
+    dangerContainer.style.gridTemplateColumns = '1fr';
+  } else {
+    loadDemoBtn.classList.remove('hidden');
+    demoHiddenNote.classList.add('hidden');
+    dangerContainer.style.gridTemplateColumns = '1fr 1fr';
+  }
 }
 
 // ==================== ACTIONS & MODALS ====================
@@ -527,47 +795,94 @@ function jumpToPayment(memberId) {
 
 function handleRecordPayment() {
   const member = state.members.find(m => m.id === selectedMemberId);
-  const amount = Number(document.getElementById('pay-amount').value);
-  if (!member || !amount || amount <= 0) {
+  const rawAmount = Number(document.getElementById('pay-amount').value);
+  if (!member || !rawAmount || rawAmount <= 0) {
     showToast('Sila masukkan jumlah bayaran yang sah.');
     return;
   }
 
   const prevStats = getMemberStats(member);
-  const monthsCovered = calculateMonthsCoveredText(member, prevStats.totalPaid, amount);
-  const nextNum = String(state.payments.length + 1).padStart(4, '0');
-  const receiptNo = `R-${state.settings.year}-${nextNum}`;
+  const excess = rawAmount - prevStats.annualBalance;
   const dateVal = document.getElementById('pay-date').value || todayISO();
   const timeVal = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
   const notes = document.getElementById('pay-notes').value.trim();
 
-  const payment = {
-    receiptNo,
-    date: dateVal,
-    time: timeVal,
-    memberId: member.id,
-    memberName: member.name,
-    amount,
-    method: selectedPaymentMethod,
-    monthsCovered,
-    notes
-  };
+  let feeAmount = rawAmount;
+  let donationAmount = 0;
+  let customBannerMsg = '✅ Bayaran direkodkan. Jadual dan paparan umum telah dikemas kini.';
 
-  state.payments.push(payment);
+  if (excess > 0) {
+    const selectedActionEl = document.querySelector('input[name="overpay-action"]:checked');
+    const action = selectedActionEl ? selectedActionEl.value : 'donation';
+
+    if (action === 'donation') {
+      feeAmount = prevStats.annualBalance;
+      donationAmount = excess;
+      customBannerMsg = `✅ Yuran RM ${feeAmount.toFixed(2)} direkodkan & lebihan RM ${donationAmount.toFixed(2)} dimasukkan ke Sumbangan!`;
+    } else if (action === 'cap') {
+      if (prevStats.annualBalance <= 0) {
+        showToast('Ahli ini telah selesai membayar keseluruhan yuran tahunan.');
+        return;
+      }
+      feeAmount = prevStats.annualBalance;
+      customBannerMsg = `✅ Bayaran dihadkan kepada baki yuran RM ${feeAmount.toFixed(2)} sahaja.`;
+    }
+  }
+
+  if (donationAmount > 0) {
+    const donReceiptNo = `S-${state.settings.year}-${String(state.donations.length + 1).padStart(4, '0')}`;
+    state.donations.push({
+      receiptNo: donReceiptNo,
+      date: dateVal,
+      donor: member.name,
+      purpose: 'Lebihan bayaran yuran kelab',
+      amount: donationAmount,
+      method: selectedPaymentMethod,
+      notes: notes || 'Dipindahkan daripada lebihan yuran'
+    });
+  }
+
+  let createdPayment = null;
+  if (feeAmount > 0) {
+    const monthsCovered = calculateMonthsCoveredText(member, prevStats.totalPaid, feeAmount);
+    const nextNum = String(state.payments.length + 1).padStart(4, '0');
+    const receiptNo = `R-${state.settings.year}-${nextNum}`;
+
+    createdPayment = {
+      receiptNo,
+      date: dateVal,
+      time: timeVal,
+      memberId: member.id,
+      memberName: member.name,
+      amount: feeAmount,
+      method: selectedPaymentMethod,
+      monthsCovered,
+      notes
+    };
+    state.payments.push(createdPayment);
+  }
+
   saveLocalState();
   pushToGas();
 
   document.getElementById('pay-amount').value = '';
   document.getElementById('pay-notes').value = '';
+  document.getElementById('overpayment-alert-box').classList.add('hidden');
   renderAll();
-  openReceiptModal(payment);
+
+  if (createdPayment) {
+    openReceiptModal(createdPayment, customBannerMsg);
+  } else if (donationAmount > 0) {
+    showToast(`✅ RM ${donationAmount.toFixed(2)} direkodkan sebagai Sumbangan daripada ${member.name}!`);
+  }
 }
 
-function openReceiptModal(payment) {
+function openReceiptModal(payment, bannerText = '✅ Bayaran direkodkan. Jadual dan paparan umum telah dikemas kini.') {
   activeReceipt = payment;
   const member = state.members.find(m => m.id === payment.memberId);
   const stats = member ? getMemberStats(member) : { annualBalance: 0 };
 
+  document.getElementById('rcp-success-banner').textContent = bannerText;
   document.getElementById('rcp-school').textContent = state.settings.schoolName;
   document.getElementById('rcp-club').textContent = state.settings.clubName;
   document.getElementById('rcp-no').textContent = payment.receiptNo;
@@ -631,7 +946,6 @@ async function generateReceiptPdfAndUpload() {
   doc.setFont('helvetica', 'bold');
   doc.text(activeReceipt.receiptNo, 136, 15, { align: 'right' });
 
-  let y = 38;
   const rows = [
     ['Tarikh & Masa', `${formatDisplayDate(activeReceipt.date)} ${activeReceipt.time || ''}`],
     ['Diterima Daripada', activeReceipt.memberName],
@@ -643,7 +957,7 @@ async function generateReceiptPdfAndUpload() {
   ];
 
   doc.autoTable({
-    startY: y,
+    startY: 38,
     body: rows,
     theme: 'grid',
     styles: { fontSize: 10, cellPadding: 3.5 },
@@ -689,7 +1003,6 @@ async function generateFinancialStatementPdf() {
   const filteredExpenses = state.expenses.filter(e => e.date >= fromDate && e.date <= toDate);
   const filteredDonations = state.donations.filter(d => d.date >= fromDate && d.date <= toDate);
 
-  // Header
   doc.setFillColor(251, 191, 36);
   doc.rect(0, 0, 210, 24, 'F');
   doc.setFontSize(14);
@@ -702,7 +1015,6 @@ async function generateFinancialStatementPdf() {
   doc.setFont('helvetica', 'bold');
   doc.text('PENYATA KEWANGAN', 196, 14, { align: 'right' });
 
-  // 1. Ringkasan Kewangan
   doc.setFontSize(11);
   doc.text('Ringkasan Kewangan', 14, 33);
   doc.autoTable({
@@ -721,7 +1033,6 @@ async function generateFinancialStatementPdf() {
     columnStyles: { 1: { halign: 'right', fontStyle: 'bold' } }
   });
 
-  // 2. Butiran Perbelanjaan
   let y = doc.lastAutoTable.finalY + 8;
   doc.text(`Butiran perbelanjaan (${filteredExpenses.length})`, 14, y);
   doc.autoTable({
@@ -742,7 +1053,6 @@ async function generateFinancialStatementPdf() {
     columnStyles: { 4: { halign: 'right' } }
   });
 
-  // 3. Sumbangan Diterima
   y = doc.lastAutoTable.finalY + 8;
   doc.text(`Sumbangan diterima (${filteredDonations.length})`, 14, y);
   doc.autoTable({
@@ -763,7 +1073,6 @@ async function generateFinancialStatementPdf() {
     columnStyles: { 4: { halign: 'right' } }
   });
 
-  // 4. Jadual Kutipan Yuran Setiap Guru
   doc.addPage();
   doc.setFontSize(11);
   doc.setFont('helvetica', 'bold');
@@ -793,7 +1102,6 @@ async function generateFinancialStatementPdf() {
     }
   });
 
-  // Signature Block
   const sigY = doc.lastAutoTable.finalY + 18;
   doc.setFontSize(9.5);
   doc.setFont('helvetica', 'normal');
@@ -838,7 +1146,6 @@ async function callGasPost(payload) {
   const dot = document.getElementById('sync-dot');
   dot.classList.add('syncing');
   try {
-    // text/plain avoids CORS preflight OPTIONS request on Google Apps Script
     const res = await fetch(state.settings.gasUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -878,17 +1185,23 @@ async function pullFromGas() {
     const res = await fetch(`${state.settings.gasUrl}?action=getAll`);
     const json = await res.json();
     dot.classList.remove('syncing');
-    if (json.status === 'ok' && json.data && Array.isArray(json.data.members) && json.data.members.length > 0) {
-      state.members = json.data.members;
-      state.payments = json.data.payments || [];
-      state.expenses = json.data.expenses || [];
-      state.donations = json.data.donations || [];
+    if (json.status === 'ok' && json.data) {
+      const hasRemoteMembers = Array.isArray(json.data.members) && json.data.members.length > 0;
+      if (hasRemoteMembers) {
+        state.members = json.data.members;
+        state.payments = json.data.payments || [];
+        state.expenses = json.data.expenses || [];
+        state.donations = json.data.donations || [];
+      }
       if (json.data.settings && json.data.settings.schoolName) {
-        state.settings = { ...state.settings, ...json.data.settings };
+        const currentGasUrl = state.settings.gasUrl;
+        state.settings = { ...state.settings, ...json.data.settings, gasUrl: currentGasUrl };
       }
       saveLocalState();
       renderAll();
-      showToast('Data dikemas kini daripada Google Sheets.');
+      if (hasRemoteMembers) {
+        showToast('Data dikemas kini daripada Google Sheets.');
+      }
     }
   } catch (e) {
     dot.classList.remove('syncing');
@@ -920,7 +1233,14 @@ function openMemberDetail(memberId) {
 
 // ==================== EVENT BINDINGS ====================
 function bindEvents() {
-  // Bottom Nav & Quick Goto
+  // Layout Toggle Button
+  document.getElementById('btn-toggle-layout').addEventListener('click', () => {
+    const nextMode = currentLayoutMode === 'laptop' ? 'mobile' : 'laptop';
+    applyLayoutMode(nextMode, true);
+    showToast(`Mod paparan ditukar ke ${nextMode === 'laptop' ? 'Laptop' : 'Mobile'}`);
+  });
+
+  // Navigation & Quick Goto
   document.querySelectorAll('.nav-btn').forEach(btn => {
     btn.addEventListener('click', () => switchView(btn.dataset.view));
   });
@@ -951,6 +1271,7 @@ function bindEvents() {
   };
   document.getElementById('btn-open-receipts-top').addEventListener('click', openHistory);
   document.getElementById('btn-quick-receipts').addEventListener('click', openHistory);
+  document.getElementById('btn-quick-receipts-mobile').addEventListener('click', openHistory);
   document.getElementById('history-receipt-search').addEventListener('input', renderReceiptHistory);
 
   // Jadual Search & Filters
@@ -1043,7 +1364,7 @@ function bindEvents() {
       const [namePart, phonePart] = line.split(',');
       if (namePart && namePart.trim()) {
         state.members.push({
-          id: 'M' + (Date.now() + idx).toString().slice(-6),
+          id: 'M' + (Date.now() + idx).toString().slice(-5),
           name: namePart.trim(),
           phone: (phonePart || '').trim(),
           startMonth: 1,
@@ -1060,13 +1381,14 @@ function bindEvents() {
     showToast(`${lines.length} ahli berjaya diimport!`);
   });
 
+  // Member Detail & Archive
   document.getElementById('btn-update-member').addEventListener('click', () => {
-    const member = state.members.find(m => m.id === editingMemberId);
-    if (!member) return;
-    member.name = document.getElementById('edit-mem-name').value.trim() || member.name;
-    member.phone = document.getElementById('edit-mem-phone').value.trim();
-    member.startMonth = Number(document.getElementById('edit-mem-start').value) || 1;
-    member.endMonth = Number(document.getElementById('edit-mem-end').value) || 12;
+    const m = state.members.find(x => x.id === editingMemberId);
+    if (!m) return;
+    m.name = document.getElementById('edit-mem-name').value.trim() || m.name;
+    m.phone = document.getElementById('edit-mem-phone').value.trim();
+    m.startMonth = Number(document.getElementById('edit-mem-start').value) || 1;
+    m.endMonth = Number(document.getElementById('edit-mem-end').value) || 12;
     saveLocalState();
     pushToGas();
     renderAll();
@@ -1075,11 +1397,11 @@ function bindEvents() {
   });
 
   document.getElementById('btn-archive-member').addEventListener('click', () => {
-    const member = state.members.find(m => m.id === editingMemberId);
-    if (!member) return;
-    member.status = 'arkib';
-    member.archiveReason = document.getElementById('archive-reason').value;
-    member.endMonth = Number(document.getElementById('archive-end-month').value) || 12;
+    const m = state.members.find(x => x.id === editingMemberId);
+    if (!m) return;
+    m.status = 'arkib';
+    m.archiveReason = document.getElementById('archive-reason').value;
+    m.endMonth = Number(document.getElementById('archive-end-month').value) || 12;
     saveLocalState();
     pushToGas();
     renderAll();
@@ -1088,11 +1410,11 @@ function bindEvents() {
   });
 
   document.getElementById('btn-restore-member').addEventListener('click', () => {
-    const member = state.members.find(m => m.id === editingMemberId);
-    if (!member) return;
-    member.status = 'aktif';
-    member.archiveReason = '';
-    member.endMonth = 12;
+    const m = state.members.find(x => x.id === editingMemberId);
+    if (!m) return;
+    m.status = 'aktif';
+    m.archiveReason = '';
+    m.endMonth = 12;
     saveLocalState();
     pushToGas();
     renderAll();
@@ -1100,7 +1422,16 @@ function bindEvents() {
     showToast('Ahli diaktifkan semula.');
   });
 
-  // Kewangan: Expenses, Donations & Statement
+  // Kewangan (Expenses & Donations)
+  document.querySelectorAll('.fin-filter').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.fin-filter').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      finFilter = btn.dataset.type;
+      renderKewangan();
+    });
+  });
+
   document.getElementById('btn-open-expense').addEventListener('click', () => {
     document.getElementById('exp-date').value = todayISO();
     document.getElementById('exp-reason').value = '';
@@ -1114,8 +1445,9 @@ function bindEvents() {
   const saveExpense = (keepOpen) => {
     const reason = document.getElementById('exp-reason').value.trim();
     const amount = Number(document.getElementById('exp-amount').value);
-    if (!reason || !amount || amount <= 0) return showToast('Sila isi sebab dan jumlah perbelanjaan.');
-
+    if (!reason || !amount || amount <= 0) {
+      return showToast('Sila isi sebab dan jumlah perbelanjaan.');
+    }
     const voucherNo = `B-${state.settings.year}-${String(state.expenses.length + 1).padStart(4, '0')}`;
     state.expenses.push({
       voucherNo,
@@ -1129,15 +1461,17 @@ function bindEvents() {
     saveLocalState();
     pushToGas();
     renderAll();
-    showToast('Perbelanjaan direkodkan.');
 
     if (keepOpen) {
       document.getElementById('exp-reason').value = '';
       document.getElementById('exp-payee').value = '';
       document.getElementById('exp-amount').value = '';
+      document.getElementById('exp-notes').value = '';
       document.getElementById('exp-live-balance').textContent = `RM ${getFinancialSummary().currentBalance.toFixed(2)}`;
+      showToast('Perbelanjaan disimpan! Masukkan rekod seterusnya.');
     } else {
       document.getElementById('modal-expense').classList.add('hidden');
+      showToast('Perbelanjaan berjaya direkodkan.');
     }
   };
   document.getElementById('btn-save-exp').addEventListener('click', () => saveExpense(false));
@@ -1154,8 +1488,9 @@ function bindEvents() {
   document.getElementById('btn-save-don').addEventListener('click', () => {
     const donor = document.getElementById('don-donor').value.trim();
     const amount = Number(document.getElementById('don-amount').value);
-    if (!donor || !amount || amount <= 0) return showToast('Sila isi nama penyumbang dan jumlah.');
-
+    if (!donor || !amount || amount <= 0) {
+      return showToast('Sila isi nama penyumbang dan jumlah.');
+    }
     const receiptNo = `S-${state.settings.year}-${String(state.donations.length + 1).padStart(4, '0')}`;
     state.donations.push({
       receiptNo,
@@ -1170,16 +1505,7 @@ function bindEvents() {
     pushToGas();
     renderAll();
     document.getElementById('modal-donation').classList.add('hidden');
-    showToast('Sumbangan direkodkan!');
-  });
-
-  document.querySelectorAll('.fin-filter').forEach(btn => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.fin-filter').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      finFilter = btn.dataset.type;
-      renderKewangan();
-    });
+    showToast('Sumbangan berjaya direkodkan!');
   });
 
   // Statement Modal
@@ -1197,26 +1523,29 @@ function bindEvents() {
       btn.classList.add('active');
       const now = new Date();
       const yr = Number(document.getElementById('stmt-year').value) || state.settings.year;
-      if (btn.dataset.preset === 'year') {
+      const preset = btn.dataset.preset;
+      if (preset === 'year') {
         document.getElementById('stmt-from').value = `${yr}-01-01`;
         document.getElementById('stmt-to').value = `${yr}-12-31`;
-      } else if (btn.dataset.preset === 'this_month') {
+      } else if (preset === 'this_month') {
         const m = String(now.getMonth() + 1).padStart(2, '0');
         const lastDay = new Date(yr, now.getMonth() + 1, 0).getDate();
         document.getElementById('stmt-from').value = `${yr}-${m}-01`;
         document.getElementById('stmt-to').value = `${yr}-${m}-${lastDay}`;
-      } else if (btn.dataset.preset === 'last_month') {
-        const prevIdx = now.getMonth() === 0 ? 11 : now.getMonth() - 1;
-        const m = String(prevIdx + 1).padStart(2, '0');
-        const lastDay = new Date(yr, prevIdx + 1, 0).getDate();
-        document.getElementById('stmt-from').value = `${yr}-${m}-01`;
-        document.getElementById('stmt-to').value = `${yr}-${m}-${lastDay}`;
+      } else if (preset === 'last_month') {
+        const prevDate = new Date(yr, now.getMonth() - 1, 1);
+        const py = prevDate.getFullYear();
+        const pm = String(prevDate.getMonth() + 1).padStart(2, '0');
+        const lastDay = new Date(py, prevDate.getMonth() + 1, 0).getDate();
+        document.getElementById('stmt-from').value = `${py}-${pm}-01`;
+        document.getElementById('stmt-to').value = `${py}-${pm}-${lastDay}`;
       }
     });
   });
+
   document.getElementById('btn-generate-stmt-pdf').addEventListener('click', generateFinancialStatementPdf);
 
-  // Settings Save & Sync
+  // Settings & Magic Link Buttons
   document.getElementById('btn-save-settings').addEventListener('click', () => {
     state.settings.schoolName = document.getElementById('set-school-name').value.trim() || 'SK Taman Contoh';
     state.settings.clubName = document.getElementById('set-club-name').value.trim() || 'Kelab Staf';
@@ -1224,124 +1553,177 @@ function bindEvents() {
     state.settings.monthlyFee = Number(document.getElementById('set-monthly-fee').value) || 10;
     state.settings.openingBalance = Number(document.getElementById('set-opening-balance').value) || 0;
     state.settings.treasurerName = document.getElementById('set-treasurer-name').value.trim() || 'Bendahari';
-    state.settings.auditorName = document.getElementById('set-auditor-name').value.trim() || 'Pengerusi';
-    state.settings.gasUrl = document.getElementById('set-gas-url').value.trim();
+    state.settings.auditorName = document.getElementById('set-auditor-name').value.trim() || 'Pemeriksa Kira-kira';
+    saveLocalState();
+    pushToGas();
+    renderAll();
+    showToast('Tetapan disimpan!');
+  });
 
+  document.getElementById('btn-save-gas').addEventListener('click', () => {
+    state.settings.gasUrl = document.getElementById('set-gas-url').value.trim();
     saveLocalState();
     renderAll();
     if (state.settings.gasUrl) {
-      pushToGas().then(() => showToast('Tetapan disimpan & disegerak ke Google Sheets!'));
+      pushToGas().then(() => showToast('URL disimpan & disegerakkan ke Sheets!'));
     } else {
-      showToast('Tetapan disimpan.');
+      showToast('Mod lokal diaktifkan.');
     }
   });
 
-  document.getElementById('btn-test-sync').addEventListener('click', () => {
+  document.getElementById('btn-pull-gas').addEventListener('click', () => {
     state.settings.gasUrl = document.getElementById('set-gas-url').value.trim();
     saveLocalState();
-    renderHeader();
-    if (!state.settings.gasUrl) return showToast('Sila masukkan URL Web App Google Apps Script.');
-    pushToGas().then(() => showToast('Berjaya disegerakkan dengan Google Sheets & Drive!'));
+    pullFromGas();
   });
 
+  document.getElementById('btn-copy-magic-link').addEventListener('click', () => {
+    const link = getMagicLinkUrl();
+    if (!link) return;
+    navigator.clipboard.writeText(link);
+    showToast('Pautan Magic Link disalin!');
+  });
+
+  document.getElementById('btn-wa-magic-link').addEventListener('click', () => {
+    const link = getMagicLinkUrl();
+    if (!link) return;
+    const msg = encodeURIComponent(
+      `Pautan Sistem Kutipan Yuran ${state.settings.clubName} (${state.settings.schoolName}):\n${link}`
+    );
+    window.open(`https://wa.me/?text=${msg}`, '_blank');
+  });
+
+  // Backup & Restore (JSON)
+  document.getElementById('btn-export-backup').addEventListener('click', () => {
+    downloadJsonBackup(false);
+    showToast('Fail sandaran JSON berjaya dimuat turun!');
+  });
+
+  document.getElementById('btn-import-backup').addEventListener('click', () => {
+    document.getElementById('input-restore-json').click();
+  });
+
+  document.getElementById('input-restore-json').addEventListener('change', handleRestoreJsonFile);
+
+  // Protected Danger Actions (Type-to-Confirm + Auto Backup)
   document.getElementById('btn-load-demo').addEventListener('click', () => {
-    seedDemoData();
-    renderAll();
-    showToast('Data contoh dimuatkan.');
+    openDangerConfirmModal('loadDemo');
   });
 
   document.getElementById('btn-clear-data').addEventListener('click', () => {
-    if (!confirm('Padam semua rekod ahli, bayaran dan kewangan?')) return;
-    state.members = [];
-    state.payments = [];
-    state.expenses = [];
-    state.donations = [];
-    saveLocalState();
-    renderAll();
-    showToast('Semua data dikosongkan.');
+    openDangerConfirmModal('clearData');
   });
+
+  document.getElementById('danger-confirm-input').addEventListener('input', (e) => {
+    const btn = document.getElementById('btn-execute-danger-action');
+    if (!pendingDangerAction) {
+      btn.disabled = true;
+      return;
+    }
+    const typed = e.target.value.trim().toUpperCase();
+    btn.disabled = typed !== pendingDangerAction.keyword;
+  });
+
+  document.getElementById('btn-execute-danger-action').addEventListener('click', executePendingDangerAction);
 }
 
+// ==================== RECEIPT HISTORY & UTILITIES ====================
 function renderReceiptHistory() {
   const q = document.getElementById('history-receipt-search').value.toLowerCase().trim();
-  const list = [...state.payments]
+  const listEl = document.getElementById('history-receipt-list');
+  const filtered = [...state.payments]
     .reverse()
     .filter(p => p.receiptNo.toLowerCase().includes(q) || p.memberName.toLowerCase().includes(q));
 
-  const el = document.getElementById('history-receipt-list');
-  if (list.length === 0) {
-    el.innerHTML = `<div class="locked-placeholder">Tiada resit dijumpai.</div>`;
+  if (filtered.length === 0) {
+    listEl.innerHTML = `<div class="locked-placeholder">Tiada rekod resit dijumpai.</div>`;
     return;
   }
 
-  el.innerHTML = list.map(p => `
-    <div class="item-card" onclick='reopenPastReceipt("${p.receiptNo}")'>
+  listEl.innerHTML = filtered.map(p => `
+    <div class="item-card" onclick="openReceiptByNo('${p.receiptNo}')">
       <div class="avatar-circle">🧾</div>
       <div class="item-main">
         <strong>${escapeHtml(p.memberName)} (${p.receiptNo})</strong>
-        <small>${formatDisplayDate(p.date)} · ${escapeHtml(p.monthsCovered)} · ${p.method}</small>
+        <small>${formatDisplayDate(p.date)} · ${p.monthsCovered} · ${p.method}</small>
       </div>
       <span class="badge-success">RM ${formatNum(p.amount)}</span>
     </div>
   `).join('');
 }
 
-function reopenPastReceipt(receiptNo) {
-  const p = state.payments.find(x => x.receiptNo === receiptNo);
-  if (!p) return;
-  document.getElementById('modal-receipt-history').classList.add('hidden');
-  openReceiptModal(p);
+function openReceiptByNo(receiptNo) {
+  const found = state.payments.find(p => p.receiptNo === receiptNo);
+  if (found) {
+    document.getElementById('modal-receipt-history').classList.add('hidden');
+    openReceiptModal(found, `📄 Paparan semula resit rasmi ${found.receiptNo}`);
+  }
 }
 
-// ==================== UTILITIES ====================
 function populateMonthSelects() {
   const ids = ['add-mem-start-month', 'edit-mem-start', 'edit-mem-end', 'archive-end-month'];
-  const optionsHtml = MONTHS_FULL.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('');
+  const optionsHtml = MONTHS_FULL.map((name, idx) => `<option value="${idx + 1}">${name}</option>`).join('');
   ids.forEach(id => {
     const el = document.getElementById(id);
     if (el) el.innerHTML = optionsHtml;
   });
 }
 
-function getInitials(name) {
-  return name.split(' ').filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'AH';
+function formatNum(val) {
+  const n = Number(val) || 0;
+  return Number.isInteger(n) ? String(n) : n.toFixed(2);
 }
 
-function formatNum(n) {
-  const num = Number(n) || 0;
-  return Number.isInteger(num) ? String(num) : num.toFixed(2);
+function getInitials(name) {
+  return (name || 'AH')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map(w => w[0].toUpperCase())
+    .join('');
 }
 
 function todayISO() {
-  return new Date().toISOString().split('T')[0];
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
 }
 
 function formatDisplayDate(iso) {
   if (!iso || !iso.includes('-')) return iso || '-';
   const [y, m, d] = iso.split('-');
-  return `${Number(d)}/${Number(m)}/${y}`;
+  return `${Number(d)} ${MONTHS_CODE[Number(m) - 1]} ${y}`;
 }
 
 function escapeHtml(str) {
-  return String(str || '').replace(/[&<>"']/g, s => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-  }[s]));
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 function showToast(msg) {
   const t = document.getElementById('toast');
   t.textContent = msg;
   t.classList.remove('hidden');
-  clearTimeout(window._toastTimer);
-  window._toastTimer = setTimeout(() => t.classList.add('hidden'), 3000);
+  clearTimeout(window.__toastTimer);
+  window.__toastTimer = setTimeout(() => t.classList.add('hidden'), 3200);
 }
 
 function numberToMalayWords(amount) {
+  const num = Math.floor(Number(amount) || 0);
+  const sen = Math.round(((Number(amount) || 0) - num) * 100);
+  if (num === 0 && sen === 0) return 'Ringgit Malaysia sifar sahaja';
+
   const units = ['', 'satu', 'dua', 'tiga', 'empat', 'lima', 'enam', 'tujuh', 'lapan', 'sembilan'];
-  const convertBelow1000 = (n) => {
+  function convertBelowThousand(n) {
     let str = '';
     if (n >= 100) {
-      str += units[Math.floor(n / 100)] + ' ratus ';
+      const h = Math.floor(n / 100);
+      str += (h === 1 ? 'seratus ' : units[h] + ' ratus ');
       n %= 100;
     }
     if (n >= 20) {
@@ -1350,22 +1732,23 @@ function numberToMalayWords(amount) {
     } else if (n >= 10) {
       if (n === 10) return str + 'sepuluh';
       if (n === 11) return str + 'sebelas';
-      return str + units[n - 10] + ' belas';
+      return str + units[n % 10] + ' belas';
     }
     if (n > 0) str += units[n];
     return str.trim();
-  };
-
-  const whole = Math.floor(Number(amount) || 0);
-  const sen = Math.round(((Number(amount) || 0) - whole) * 100);
-  if (whole === 0 && sen === 0) return 'Ringgit Malaysia sifar sahaja';
-
-  let words = 'Ringgit Malaysia ';
-  if (whole >= 1000) {
-    words += convertBelow1000(Math.floor(whole / 1000)) + ' ribu ';
   }
-  const rem = whole % 1000;
-  if (rem > 0) words += convertBelow1000(rem);
-  if (sen > 0) words += ` dan ${convertBelow1000(sen)} sen`;
-  return (words.trim() + ' sahaja').replace(/\s+/g, ' ');
+
+  let words = '';
+  if (num >= 1000) {
+    const th = Math.floor(num / 1000);
+    words += (th === 1 ? 'seribu ' : convertBelowThousand(th) + ' ribu ');
+  }
+  const rem = num % 1000;
+  if (rem > 0) words += convertBelowThousand(rem);
+
+  let result = `Ringgit Malaysia ${words.trim()}`;
+  if (sen > 0) {
+    result += ` dan ${convertBelowThousand(sen)} sen`;
+  }
+  return result + ' sahaja';
 }
