@@ -8,18 +8,22 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
-  <!-- jsPDF & AutoTable for Official Receipts & Penyata Kewangan -->
+  <!-- jsPDF, AutoTable & QRCode Generator -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 </head>
 <body>
-  <div class="app-shell">
+  <div id="app-shell" class="app-shell mode-mobile">
     <!-- Top App Header -->
     <header class="app-header">
-      <button id="sync-indicator" class="icon-pill" title="Segerak dengan Google Sheets">
-        <span class="sync-dot" id="sync-dot"></span>
-        <span id="sync-label">Lokal</span>
-      </button>
+      <div class="header-left">
+        <button id="sync-indicator" class="icon-pill" title="Status Segerak Google Sheets">
+          <span class="sync-dot" id="sync-dot"></span>
+          <span id="sync-label">Lokal</span>
+        </button>
+      </div>
+
       <div class="school-badge">
         <div class="school-crest">🏫</div>
         <div class="school-meta">
@@ -27,16 +31,70 @@
           <p id="hdr-club-subtitle">Kelab Staf · Yuran 2026</p>
         </div>
       </div>
-      <button id="btn-open-receipts-top" class="icon-circle" title="Senarai Resit">🧾</button>
+
+      <div class="header-right">
+        <button id="btn-toggle-layout" class="icon-pill" title="Tukar Paparan Laptop / Mobile">💻 Laptop</button>
+        <button id="btn-open-receipts-top" class="icon-circle" title="Senarai Resit">🧾</button>
+      </div>
     </header>
+
+    <!-- Navigation (Bottom Bar on Mobile / Left Sidebar on Laptop) -->
+    <nav class="main-nav">
+      <button class="nav-btn active" data-view="utama">
+        <span class="nav-icon">🏠</span>
+        <span>Utama</span>
+      </button>
+      <button class="nav-btn" data-view="jadual">
+        <span class="nav-icon">📋</span>
+        <span>Jadual</span>
+      </button>
+      <button class="nav-btn nav-center" data-view="rekod">
+        <span class="nav-plus">+</span>
+        <span>Rekod</span>
+      </button>
+      <button class="nav-btn" data-view="ahli">
+        <span class="nav-icon">👥</span>
+        <span>Ahli</span>
+      </button>
+      <button class="nav-btn" data-view="kewangan">
+        <span class="nav-icon">💼</span>
+        <span>Kewangan</span>
+      </button>
+      <button class="nav-btn" data-view="tetapan">
+        <span class="nav-icon">⚙️</span>
+        <span>Tetapan</span>
+      </button>
+    </nav>
 
     <!-- Main Scrollable Content -->
     <main class="app-main">
       <!-- ==================== 1. UTAMA (DASHBOARD) ==================== -->
       <section id="view-utama" class="view-section active">
         <div class="hero-banner">
-          <p class="greeting-small" id="dash-greeting">Selamat sejahtera:</p>
-          <h2 class="treasurer-name" id="dash-treasurer-name">Puan Rohana</h2>
+          <div class="hero-intro">
+            <p class="greeting-small" id="dash-greeting">Selamat sejahtera:</p>
+            <h2 class="treasurer-name" id="dash-treasurer-name">Puan Rohana</h2>
+
+            <!-- Quick Actions (Visible beside collection card on Laptop) -->
+            <div class="quick-actions desktop-qa">
+              <button class="qa-btn" data-goto="rekod">
+                <span class="qa-icon">💳</span>
+                <span>Terima bayaran</span>
+              </button>
+              <button class="qa-btn" data-goto="jadual">
+                <span class="qa-icon">📅</span>
+                <span>Jadual</span>
+              </button>
+              <button class="qa-btn" data-goto="ahli">
+                <span class="qa-icon">👥</span>
+                <span>Ahli</span>
+              </button>
+              <button class="qa-btn" id="btn-quick-receipts">
+                <span class="qa-icon">🧾</span>
+                <span>Resit</span>
+              </button>
+            </div>
+          </div>
 
           <div class="collection-card">
             <div class="collection-label" id="dash-year-label">KUTIPAN YURAN 2026</div>
@@ -67,8 +125,8 @@
         </div>
 
         <div class="content-pad">
-          <!-- Quick Actions -->
-          <div class="quick-actions">
+          <!-- Mobile Quick Actions -->
+          <div class="quick-actions mobile-qa">
             <button class="qa-btn" data-goto="rekod">
               <span class="qa-icon">💳</span>
               <span>Terima bayaran</span>
@@ -81,7 +139,7 @@
               <span class="qa-icon">👥</span>
               <span>Ahli</span>
             </button>
-            <button class="qa-btn" id="btn-quick-receipts">
+            <button class="qa-btn" id="btn-quick-receipts-mobile">
               <span class="qa-icon">🧾</span>
               <span>Resit</span>
             </button>
@@ -92,7 +150,7 @@
             <h3>Perlu tindakan</h3>
             <button class="link-btn" data-goto="jadual">Lihat semua</button>
           </div>
-          <div id="dash-action-list" class="card-list"></div>
+          <div id="dash-action-list" class="card-list action-cards-grid"></div>
         </div>
       </section>
 
@@ -104,12 +162,13 @@
             <span class="badge-pill" id="jadual-rate-badge">RM10 / bln</span>
           </div>
 
-          <input type="search" id="jadual-search" class="input-field" placeholder="Cari nama guru..." />
-
-          <div class="filter-row">
-            <button class="chip-filter active" data-filter="all">Semua</button>
-            <button class="chip-filter" data-filter="arrears">Tertunggak</button>
-            <button class="chip-filter" data-filter="paid">Habis bayar</button>
+          <div class="toolbar-row">
+            <input type="search" id="jadual-search" class="input-field" placeholder="Cari nama guru..." />
+            <div class="filter-row">
+              <button class="chip-filter active" data-filter="all">Semua</button>
+              <button class="chip-filter" data-filter="arrears">Tertunggak</button>
+              <button class="chip-filter" data-filter="paid">Habis bayar</button>
+            </div>
           </div>
 
           <div class="table-wrapper">
@@ -117,8 +176,8 @@
               <thead>
                 <tr>
                   <th class="sticky-col">Nama Ahli</th>
-                  <th>J</th><th>F</th><th>M</th><th>A</th><th>M</th><th>J</th>
-                  <th>J</th><th>O</th><th>S</th><th>O</th><th>N</th><th>D</th>
+                  <th>Jan</th><th>Feb</th><th>Mac</th><th>Apr</th><th>Mei</th><th>Jun</th>
+                  <th>Jul</th><th>Ogo</th><th>Sep</th><th>Okt</th><th>Nov</th><th>Dis</th>
                   <th>Dibayar</th>
                   <th>Baki</th>
                 </tr>
@@ -126,7 +185,7 @@
               <tbody id="jadual-table-body"></tbody>
             </table>
           </div>
-          <p class="helper-note">Tip: Tekan mana-mana baris nama untuk terus merekod bayaran guru tersebut.</p>
+          <p class="helper-note">Tip: Klik mana-mana baris nama untuk terus merekod bayaran guru tersebut.</p>
         </div>
       </section>
 
@@ -135,70 +194,96 @@
         <div class="content-pad">
           <h2>Terima yuran</h2>
 
-          <!-- Step 1: Pilih Ahli -->
-          <div class="form-card">
-            <div class="step-header">
-              <span class="step-title">1. Pilih ahli</span>
-              <button id="btn-change-member" class="link-btn hidden">Tukar</button>
-            </div>
+          <div class="rekod-grid">
+            <!-- Step 1: Pilih Ahli -->
+            <div class="form-card">
+              <div class="step-header">
+                <span class="step-title">1. Pilih ahli</span>
+                <button id="btn-change-member" class="link-btn hidden">Tukar</button>
+              </div>
 
-            <div id="rekod-step-select">
-              <input type="search" id="rekod-search-member" class="input-field" placeholder="Taip nama guru..." />
-              <div id="rekod-member-list" class="member-select-list"></div>
-            </div>
+              <div id="rekod-step-select">
+                <input type="search" id="rekod-search-member" class="input-field" placeholder="Taip nama guru..." />
+                <div id="rekod-member-list" class="member-select-list"></div>
+              </div>
 
-            <div id="rekod-selected-box" class="hidden">
-              <div class="selected-member-row">
-                <div class="avatar-circle" id="sel-member-avatar">MR</div>
-                <div class="sel-info">
-                  <strong id="sel-member-name">Mohd Rizal bin Ahmad</strong>
-                  <small id="sel-member-paid-summary">Dibayar RM0 daripada RM120</small>
+              <div id="rekod-selected-box" class="hidden">
+                <div class="selected-member-row">
+                  <div class="avatar-circle" id="sel-member-avatar">MR</div>
+                  <div class="sel-info">
+                    <strong id="sel-member-name">Mohd Rizal bin Ahmad</strong>
+                    <small id="sel-member-paid-summary">Dibayar RM0 daripada RM120</small>
+                  </div>
+                  <span class="badge-danger" id="sel-member-arrears-badge">RM120 tertunggak</span>
                 </div>
-                <span class="badge-danger" id="sel-member-arrears-badge">RM120 tertunggak</span>
+                <div class="month-strip" id="sel-member-months-grid"></div>
               </div>
-              <div class="month-strip" id="sel-member-months-grid"></div>
-            </div>
-          </div>
-
-          <!-- Step 2: Jumlah Bayaran -->
-          <div class="form-card" id="rekod-step-form">
-            <div class="step-header">
-              <span class="step-title">2. Jumlah bayaran</span>
             </div>
 
-            <div id="rekod-locked-msg" class="locked-placeholder">Pilih ahli dahulu.</div>
-
-            <div id="rekod-unlocked-fields" class="hidden">
-              <div class="rm-input-wrap">
-                <span class="rm-prefix">RM</span>
-                <input type="number" id="pay-amount" min="1" step="0.50" placeholder="0" />
+            <!-- Step 2: Jumlah Bayaran -->
+            <div class="form-card" id="rekod-step-form">
+              <div class="step-header">
+                <span class="step-title">2. Jumlah bayaran</span>
               </div>
 
-              <div class="chip-row" id="pay-quick-chips"></div>
-              <div class="covered-preview" id="pay-covered-preview">Masukkan jumlah bayaran untuk lihat bulan diliputi.</div>
+              <div id="rekod-locked-msg" class="locked-placeholder">Pilih ahli dahulu di langkah 1.</div>
 
-              <label class="field-label">Jenis bayaran</label>
-              <div class="method-grid">
-                <button type="button" class="method-btn active" data-method="Tunai">Tunai</button>
-                <button type="button" class="method-btn" data-method="DuitNow QR">QR</button>
-                <button type="button" class="method-btn" data-method="Pindahan Bank">Bank</button>
-                <button type="button" class="method-btn" data-method="Lain-lain">Lain-lain</button>
-              </div>
-
-              <div class="two-col">
-                <div>
-                  <label class="field-label">Tarikh bayaran</label>
-                  <input type="date" id="pay-date" class="input-field" />
+              <div id="rekod-unlocked-fields" class="hidden">
+                <div class="rm-input-wrap">
+                  <span class="rm-prefix">RM</span>
+                  <input type="number" id="pay-amount" min="1" step="0.50" placeholder="0" />
                 </div>
-                <div>
-                  <label class="field-label">Catatan (pilihan)</label>
-                  <input type="text" id="pay-notes" class="input-field" placeholder="Cth: Bayar tunai di bilik guru" />
-                </div>
-              </div>
 
-              <button type="button" id="btn-submit-payment" class="btn-primary btn-full">
-                Simpan &amp; Jana Resit
-              </button>
+                <div class="chip-row" id="pay-quick-chips"></div>
+                <div class="covered-preview" id="pay-covered-preview">Masukkan jumlah bayaran untuk lihat bulan diliputi.</div>
+
+                <!-- AMARAN LEBIHAN BAYARAN -->
+                <div id="overpayment-alert-box" class="overpay-box hidden">
+                  <div class="overpay-title">
+                    ⚠️ Lebihan bayaran dikesan: <strong id="overpay-excess-text">RM 0.00</strong>
+                  </div>
+                  <p class="overpay-desc">
+                    Baki yuran tahun semasa ahli ini hanyalah <strong id="overpay-bal-text">RM 0.00</strong>. Sila pilih tindakan untuk lebihan wang tersebut:
+                  </p>
+                  <div class="overpay-options">
+                    <label class="radio-card">
+                      <input type="radio" name="overpay-action" value="donation" checked />
+                      <span id="lbl-overpay-donation">Masukkan lebihan ke dalam Sumbangan (Disyorkan)</span>
+                    </label>
+                    <label class="radio-card">
+                      <input type="radio" name="overpay-action" value="cap" />
+                      <span id="lbl-overpay-cap">Hadkan bayaran kepada baki yuran sahaja</span>
+                    </label>
+                    <label class="radio-card">
+                      <input type="radio" name="overpay-action" value="full" />
+                      <span id="lbl-overpay-full">Rekodkan jumlah penuh sebagai bayaran yuran</span>
+                    </label>
+                  </div>
+                </div>
+
+                <label class="field-label">Jenis bayaran</label>
+                <div class="method-grid">
+                  <button type="button" class="method-btn active" data-method="Tunai">Tunai</button>
+                  <button type="button" class="method-btn" data-method="DuitNow QR">QR</button>
+                  <button type="button" class="method-btn" data-method="Pindahan Bank">Bank</button>
+                  <button type="button" class="method-btn" data-method="Lain-lain">Lain-lain</button>
+                </div>
+
+                <div class="two-col">
+                  <div>
+                    <label class="field-label">Tarikh bayaran</label>
+                    <input type="date" id="pay-date" class="input-field" />
+                  </div>
+                  <div>
+                    <label class="field-label">Catatan (pilihan)</label>
+                    <input type="text" id="pay-notes" class="input-field" placeholder="Cth: Tunai di bilik guru" />
+                  </div>
+                </div>
+
+                <button type="button" id="btn-submit-payment" class="btn-primary btn-full">
+                  Simpan &amp; Jana Resit
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -209,20 +294,21 @@
         <div class="content-pad">
           <div class="page-title-row">
             <h2>Senarai ahli</h2>
+            <div class="action-pair compact-pair">
+              <button id="btn-open-add-member" class="btn-primary">+ Tambah ahli</button>
+              <button id="btn-open-import-member" class="btn-outline">📥 Import</button>
+            </div>
           </div>
 
-          <div class="action-pair">
-            <button id="btn-open-add-member" class="btn-primary">+ Tambah ahli</button>
-            <button id="btn-open-import-member" class="btn-outline">📥 Import senarai</button>
+          <div class="toolbar-row">
+            <div class="subtab-bar">
+              <button class="subtab-btn active" data-status="aktif">Aktif (<span id="count-aktif">0</span>)</button>
+              <button class="subtab-btn" data-status="arkib">Arkib (<span id="count-arkib">0</span>)</button>
+            </div>
+            <input type="search" id="ahli-search" class="input-field" placeholder="Cari nama ahli..." />
           </div>
 
-          <div class="subtab-bar">
-            <button class="subtab-btn active" data-status="aktif">Aktif (<span id="count-aktif">0</span>)</button>
-            <button class="subtab-btn" data-status="arkib">Arkib (<span id="count-arkib">0</span>)</button>
-          </div>
-
-          <input type="search" id="ahli-search" class="input-field" placeholder="Cari nama ahli..." />
-          <div id="ahli-list" class="card-list"></div>
+          <div id="ahli-list" class="card-list members-cards-grid"></div>
         </div>
       </section>
 
@@ -231,134 +317,176 @@
         <div class="content-pad">
           <h2>Kewangan kelab</h2>
 
-          <div class="finance-hero">
-            <div class="fin-label">BAKI KELAB SEMASA</div>
-            <div class="fin-big" id="fin-current-balance">RM 0.00</div>
-            <div class="fin-breakdown">
-              <div class="fin-row">
-                <span id="fin-opening-label">Baki awal 1 Jan 2026</span>
-                <strong id="fin-opening-balance">RM 0.00</strong>
+          <div class="kewangan-grid">
+            <div>
+              <div class="finance-hero">
+                <div class="fin-label">BAKI KELAB SEMASA</div>
+                <div class="fin-big" id="fin-current-balance">RM 0.00</div>
+                <div class="fin-breakdown">
+                  <div class="fin-row">
+                    <span id="fin-opening-label">Baki awal 1 Jan 2026</span>
+                    <strong id="fin-opening-balance">RM 0.00</strong>
+                  </div>
+                  <div class="fin-row">
+                    <span>+ Kutipan yuran ahli</span>
+                    <strong class="text-success" id="fin-total-fees">RM 0.00</strong>
+                  </div>
+                  <div class="fin-row">
+                    <span>+ Sumbangan diterima</span>
+                    <strong class="text-success" id="fin-total-donations">RM 0.00</strong>
+                  </div>
+                  <div class="fin-row">
+                    <span>- Perbelanjaan kelab</span>
+                    <strong class="text-danger" id="fin-total-expenses">RM 0.00</strong>
+                  </div>
+                </div>
               </div>
-              <div class="fin-row">
-                <span>+ Kutipan yuran ahli</span>
-                <strong class="text-success" id="fin-total-fees">RM 0.00</strong>
-              </div>
-              <div class="fin-row">
-                <span>+ Sumbangan diterima</span>
-                <strong class="text-success" id="fin-total-donations">RM 0.00</strong>
-              </div>
-              <div class="fin-row">
-                <span>- Perbelanjaan kelab</span>
-                <strong class="text-danger" id="fin-total-expenses">RM 0.00</strong>
+
+              <div class="fin-actions-grid">
+                <button id="btn-open-expense" class="btn-danger-soft">- Rekod perbelanjaan</button>
+                <button id="btn-open-donation" class="btn-success-soft">+ Terima sumbangan</button>
+                <button id="btn-open-statement" class="btn-primary btn-full">📄 Jana Penyata Kewangan (PDF)</button>
               </div>
             </div>
-          </div>
 
-          <div class="fin-actions-grid">
-            <button id="btn-open-expense" class="btn-danger-soft">- Rekod perbelanjaan</button>
-            <button id="btn-open-donation" class="btn-success-soft">+ Terima sumbangan</button>
-            <button id="btn-open-statement" class="btn-primary btn-full">📄 Jana Penyata Kewangan (PDF)</button>
-          </div>
-
-          <div class="section-head">
-            <h3>Rekod Kewangan</h3>
-            <div class="mini-filters">
-              <button class="fin-filter active" data-type="all">Semua</button>
-              <button class="fin-filter" data-type="expense">Belanja</button>
-              <button class="fin-filter" data-type="donation">Sumbangan</button>
+            <div>
+              <div class="section-head">
+                <h3>Rekod Kewangan</h3>
+                <div class="mini-filters">
+                  <button class="fin-filter active" data-type="all">Semua</button>
+                  <button class="fin-filter" data-type="expense">Belanja</button>
+                  <button class="fin-filter" data-type="donation">Sumbangan</button>
+                </div>
+              </div>
+              <div id="fin-ledger-list" class="card-list"></div>
             </div>
           </div>
-          <div id="fin-ledger-list" class="card-list"></div>
         </div>
       </section>
 
-      <!-- ==================== 6. TETAPAN (SETTINGS & GAS SYNC) ==================== -->
+      <!-- ==================== 6. TETAPAN (SETTINGS, MAGIC LINK & GAS SYNC) ==================== -->
       <section id="view-tetapan" class="view-section">
         <div class="content-pad">
           <h2>Tetapan Sistem</h2>
 
-          <div class="form-card">
-            <h3>Maklumat Sekolah &amp; Kelab</h3>
-            <label class="field-label">Nama Sekolah</label>
-            <input type="text" id="set-school-name" class="input-field" />
+          <div class="tetapan-grid">
+            <div class="form-card">
+              <h3>Maklumat Sekolah &amp; Kelab</h3>
+              <label class="field-label">Nama Sekolah</label>
+              <input type="text" id="set-school-name" class="input-field" />
 
-            <label class="field-label">Nama Kelab</label>
-            <input type="text" id="set-club-name" class="input-field" />
+              <label class="field-label">Nama Kelab</label>
+              <input type="text" id="set-club-name" class="input-field" />
 
-            <div class="two-col">
-              <div>
-                <label class="field-label">Tahun Sesi</label>
-                <input type="number" id="set-year" class="input-field" />
+              <div class="two-col">
+                <div>
+                  <label class="field-label">Tahun Sesi</label>
+                  <input type="number" id="set-year" class="input-field" />
+                </div>
+                <div>
+                  <label class="field-label">Yuran Sebulan (RM)</label>
+                  <input type="number" id="set-monthly-fee" step="0.50" class="input-field" />
+                </div>
               </div>
-              <div>
-                <label class="field-label">Yuran Sebulan (RM)</label>
-                <input type="number" id="set-monthly-fee" step="0.50" class="input-field" />
+
+              <label class="field-label">Baki Awal Tahun (RM)</label>
+              <input type="number" id="set-opening-balance" step="0.01" class="input-field" />
+
+              <div class="two-col">
+                <div>
+                  <label class="field-label">Nama Bendahari</label>
+                  <input type="text" id="set-treasurer-name" class="input-field" />
+                </div>
+                <div>
+                  <label class="field-label">Disemak Oleh (Pengerusi/Audit)</label>
+                  <input type="text" id="set-auditor-name" class="input-field" />
+                </div>
               </div>
+
+              <button id="btn-save-settings" class="btn-primary btn-full">Simpan Tetapan</button>
             </div>
 
-            <label class="field-label">Baki Awal Tahun (RM)</label>
-            <input type="number" id="set-opening-balance" step="0.01" class="input-field" />
+            <div>
+              <div class="form-card">
+                <h3>Segerak Google Sheets &amp; Google Drive</h3>
+                <p class="helper-note">Tampal URL Web App Google Apps Script anda di bawah untuk menyimpan rekod ke Google Sheet dan PDF ke Google Drive.</p>
+                <label class="field-label">URL Web App Google Apps Script</label>
+                <input type="url" id="set-gas-url" class="input-field" placeholder="https://script.google.com/macros/s/.../exec" />
 
-            <div class="two-col">
-              <div>
-                <label class="field-label">Nama Bendahari</label>
-                <input type="text" id="set-treasurer-name" class="input-field" />
+                <div class="action-pair">
+                  <button id="btn-save-gas" class="btn-primary">Simpan &amp; Segerak</button>
+                  <button id="btn-pull-gas" class="btn-outline">⬇️ Tarik dari Sheets</button>
+                </div>
+
+                <!-- MAGIC LINK & QR CODE FOR PHONE SYNC -->
+                <div id="magic-link-section" class="magic-box hidden">
+                  <h4>🔗 Pautan Sync Pantas ke Telefon (Magic Link)</h4>
+                  <p class="helper-note">Buka pautan ini di telefon pintar anda (atau imbas Kod QR) supaya URL Apps Script terus disambungkan secara automatik tanpa perlu menaip semula:</p>
+                  <input type="text" id="magic-link-input" class="input-field magic-input" readonly />
+                  <div class="action-pair">
+                    <button id="btn-copy-magic-link" class="btn-outline">📋 Salin Pautan</button>
+                    <button id="btn-wa-magic-link" class="btn-success-soft">💬 Hantar ke WhatsApp</button>
+                  </div>
+                  <div class="qr-wrap">
+                    <div id="magic-link-qr"></div>
+                    <small>Imbas Kod QR ini menggunakan kamera telefon untuk buka aplikasi terus bersambung dengan Google Sheets anda.</small>
+                  </div>
+                </div>
+
+                <div id="drive-links-box" class="drive-links hidden"></div>
               </div>
-              <div>
-                <label class="field-label">Disemak Oleh (Pengerusi/Audit)</label>
-                <input type="text" id="set-auditor-name" class="input-field" />
+
+              <div class="form-card">
+                <h3>Sandaran &amp; Pengurusan Data</h3>
+                <p class="helper-note">Simpan salinan sandaran JSON ke peranti anda atau pulihkan data pada bila-bila masa.</p>
+                <div class="action-pair">
+                  <button id="btn-export-backup" class="btn-outline">💾 Muat Turun Sandaran</button>
+                  <button id="btn-import-backup" class="btn-outline">📂 Pulihkan Data (JSON)</button>
+                  <input type="file" id="input-restore-json" accept=".json" class="hidden" />
+                </div>
+
+                <hr class="divider" />
+                <p id="demo-hidden-note" class="helper-note hidden">
+                  🔒 Butang <strong>Muatkan Data Contoh</strong> disembunyikan secara automatik kerana rekod sebenar atau pautan Google Sheets sudah aktif.
+                </p>
+                <div class="action-pair" id="danger-zone-buttons">
+                  <button id="btn-load-demo" class="btn-outline">Muatkan Data Contoh</button>
+                  <button id="btn-clear-data" class="btn-danger-soft">Kosongkan Semua Data</button>
+                </div>
               </div>
-            </div>
-          </div>
-
-          <div class="form-card">
-            <h3>Segerak Google Sheets &amp; Google Drive</h3>
-            <p class="helper-note">Tampal URL Web App Google Apps Script anda di bawah untuk menyimpan rekod ke Google Sheet dan PDF ke Google Drive.</p>
-            <label class="field-label">URL Web App Google Apps Script</label>
-            <input type="url" id="set-gas-url" class="input-field" placeholder="https://script.google.com/macros/s/.../exec" />
-
-            <div class="action-pair">
-              <button id="btn-save-settings" class="btn-primary">Simpan Tetapan</button>
-              <button id="btn-test-sync" class="btn-outline">🔄 Segerak Sekarang</button>
-            </div>
-
-            <div id="drive-links-box" class="drive-links hidden"></div>
-          </div>
-
-          <div class="form-card">
-            <h3>Pengurusan Data</h3>
-            <div class="action-pair">
-              <button id="btn-load-demo" class="btn-outline">Muatkan Data Contoh</button>
-              <button id="btn-clear-data" class="btn-danger-soft">Kosongkan Semua Data</button>
             </div>
           </div>
         </div>
       </section>
     </main>
+  </div>
 
-    <!-- Bottom Navigation Bar -->
-    <nav class="bottom-nav">
-      <button class="nav-btn active" data-view="utama">
-        <span class="nav-icon">🏠</span>
-        <span>Utama</span>
-      </button>
-      <button class="nav-btn" data-view="jadual">
-        <span class="nav-icon">📋</span>
-        <span>Jadual</span>
-      </button>
-      <button class="nav-btn nav-center" data-view="rekod">
-        <span class="nav-plus">+</span>
-        <span>Rekod</span>
-      </button>
-      <button class="nav-btn" data-view="kewangan">
-        <span class="nav-icon">💼</span>
-        <span>Kewangan</span>
-      </button>
-      <button class="nav-btn" data-view="tetapan">
-        <span class="nav-icon">⚙️</span>
-        <span>Tetapan</span>
-      </button>
-    </nav>
+  <!-- ==================== MODAL: PENGESAHAN AMARAN BERBAHAYA ==================== -->
+  <div id="modal-danger-confirm" class="modal-backdrop hidden">
+    <div class="modal-sheet danger-modal-sheet">
+      <div class="modal-top">
+        <h3 id="danger-modal-title" class="text-danger">⚠️ Sahkan Tindakan</h3>
+        <button class="close-btn" data-close="modal-danger-confirm">✕</button>
+      </div>
+
+      <div class="danger-warning-banner" id="danger-modal-desc">
+        Tindakan ini akan mengubah atau memadamkan rekod sedia ada.
+      </div>
+
+      <div class="backup-auto-note" id="danger-backup-notice">
+        💾 <strong>Sandaran Automatik:</strong> Sistem akan memuat turun satu fail sandaran (<code>.json</code>) ke peranti anda secara automatik sebelum meneruskan tindakan ini.
+      </div>
+
+      <label class="field-label" id="danger-keyword-prompt" for="danger-confirm-input">
+        Taip perkataan pengesahan untuk meneruskan:
+      </label>
+      <input type="text" id="danger-confirm-input" class="input-field danger-input" autocomplete="off" placeholder="Taip kata kunci di sini..." />
+
+      <div class="action-pair">
+        <button type="button" class="btn-outline" data-close="modal-danger-confirm">Batal</button>
+        <button type="button" id="btn-execute-danger-action" class="btn-danger-solid" disabled>Sahkan &amp; Teruskan</button>
+      </div>
+    </div>
   </div>
 
   <!-- ==================== MODAL: RESIT DIJANA ==================== -->
@@ -368,7 +496,7 @@
         <h3>Resit dijana</h3>
         <button id="btn-close-receipt" class="close-btn">✕</button>
       </div>
-      <div class="success-banner">✅ Bayaran direkodkan. Jadual dan paparan umum telah dikemas kini.</div>
+      <div id="rcp-success-banner" class="success-banner">✅ Bayaran direkodkan. Jadual dan paparan umum telah dikemas kini.</div>
 
       <div id="printable-receipt" class="receipt-paper">
         <div class="rcp-header">
