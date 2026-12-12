@@ -30,6 +30,7 @@ let state = {
 
 let selectedMemberId = null;
 let selectedPaymentMethod = 'Tunai';
+let selectedBankName = '';
 let activeReceipt = null;
 let editingMemberId = null;
 let memberTabStatus = 'aktif';
@@ -779,27 +780,14 @@ function renderSettingsForm() {
   } else {
     magicSection.classList.add('hidden');
   }
-
-  // Auto-hide "Muatkan Data Contoh" when real records exist OR Google Sheets URL is connected
-  const loadDemoBtn = document.getElementById('btn-load-demo');
-  const demoHiddenNote = document.getElementById('demo-hidden-note');
-  const dangerContainer = document.getElementById('danger-zone-buttons');
-
-  if (hasRealRecords() || hasGasUrl) {
-    loadDemoBtn.classList.add('hidden');
-    demoHiddenNote.classList.remove('hidden');
-    dangerContainer.style.gridTemplateColumns = '1fr';
-  } else {
-    loadDemoBtn.classList.remove('hidden');
-    demoHiddenNote.classList.add('hidden');
-    dangerContainer.style.gridTemplateColumns = '1fr 1fr';
-  }
 }
 
 // ==================== ACTIONS & MODALS ====================
 function switchView(viewName) {
+  if (!viewName) return;
   document.querySelectorAll('.view-section').forEach(el => el.classList.remove('active'));
-  document.getElementById(`view-${viewName}`).classList.add('active');
+  const target = document.getElementById(`view-${viewName}`);
+  if (target) target.classList.add('active');
 
   document.querySelectorAll('.nav-btn').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.view === viewName);
@@ -827,6 +815,10 @@ function handleRecordPayment() {
   const timeVal = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
   const notes = document.getElementById('pay-notes').value.trim();
 
+  const isBankOrQr = selectedPaymentMethod === 'DuitNow QR' || selectedPaymentMethod === 'Pindahan Bank';
+  const bankName = isBankOrQr ? selectedBankName : '';
+  const referenceNo = isBankOrQr ? document.getElementById('pay-ref-no').value.trim() : '';
+
   let feeAmount = rawAmount;
   let donationAmount = 0;
   let customBannerMsg = '✅ Bayaran direkodkan. Jadual dan paparan umum telah dikemas kini.';
@@ -851,6 +843,7 @@ function handleRecordPayment() {
 
   if (donationAmount > 0) {
     const donReceiptNo = `S-${state.settings.year}-${String(state.donations.length + 1).padStart(4, '0')}`;
+    const refExtra = [bankName, referenceNo ? `Ref: ${referenceNo}` : ''].filter(Boolean).join(' · ');
     state.donations.push({
       receiptNo: donReceiptNo,
       date: dateVal,
@@ -858,7 +851,7 @@ function handleRecordPayment() {
       purpose: 'Lebihan bayaran yuran kelab',
       amount: donationAmount,
       method: selectedPaymentMethod,
-      notes: notes || 'Dipindahkan daripada lebihan yuran'
+      notes: [notes || 'Dipindahkan daripada lebihan yuran', refExtra].filter(Boolean).join(' | ')
     });
   }
 
@@ -876,6 +869,8 @@ function handleRecordPayment() {
       memberName: member.name,
       amount: feeAmount,
       method: selectedPaymentMethod,
+      bankName,
+      referenceNo,
       monthsCovered,
       notes
     };
@@ -887,6 +882,9 @@ function handleRecordPayment() {
 
   document.getElementById('pay-amount').value = '';
   document.getElementById('pay-notes').value = '';
+  document.getElementById('pay-ref-no').value = '';
+  selectedBankName = '';
+  document.querySelectorAll('.bank-btn').forEach(b => b.classList.remove('active'));
   document.getElementById('overpayment-alert-box').classList.add('hidden');
   renderAll();
 
@@ -910,6 +908,20 @@ function openReceiptModal(payment, bannerText = '✅ Bayaran direkodkan. Jadual 
   document.getElementById('rcp-member').textContent = payment.memberName;
   document.getElementById('rcp-matter').textContent = `Yuran Kelab Staf (${payment.monthsCovered})`;
   document.getElementById('rcp-method').textContent = payment.method;
+
+  const refRow = document.getElementById('rcp-ref-row');
+  const refText = [
+    payment.bankName,
+    payment.referenceNo ? `Ref: ${payment.referenceNo}` : ''
+  ].filter(Boolean).join(' · ');
+
+  if (refText) {
+    document.getElementById('rcp-ref').textContent = refText;
+    refRow.classList.remove('hidden');
+  } else {
+    refRow.classList.add('hidden');
+  }
+
   document.getElementById('rcp-amount').textContent = `RM ${Number(payment.amount).toFixed(2)}`;
   document.getElementById('rcp-words').textContent = numberToMalayWords(payment.amount);
   document.getElementById('rcp-balance').textContent = `RM ${Number(stats.annualBalance).toFixed(2)}`;
@@ -921,17 +933,31 @@ function openReceiptModal(payment, bannerText = '✅ Bayaran direkodkan. Jadual 
 function getReceiptPlainText(payment) {
   const member = state.members.find(m => m.id === payment.memberId);
   const stats = member ? getMemberStats(member) : { annualBalance: 0 };
-  return [
+  const refText = [
+    payment.bankName,
+    payment.referenceNo ? `Ref: ${payment.referenceNo}` : ''
+  ].filter(Boolean).join(' · ');
+
+  const lines = [
     `*RESIT RASMI ${payment.receiptNo}*`,
     `${state.settings.schoolName} - ${state.settings.clubName}`,
     ``,
     `Diterima daripada: ${payment.memberName}`,
     `Perkara: Yuran Kelab Staf (${payment.monthsCovered})`,
-    `Jumlah: *RM ${Number(payment.amount).toFixed(2)}* (${payment.method})`,
+    `Jumlah: *RM ${Number(payment.amount).toFixed(2)}* (${payment.method})`
+  ];
+
+  if (refText) {
+    lines.push(`Bank / Rujukan: ${refText}`);
+  }
+
+  lines.push(
     `Baki tertunggak: RM ${Number(stats.annualBalance).toFixed(2)}`,
     ``,
     `Terima kasih.`
-  ].join('\n');
+  );
+
+  return lines.join('\n');
 }
 
 function sendReceiptWhatsApp() {
@@ -953,6 +979,10 @@ async function generateReceiptPdfAndUpload() {
 
   const member = state.members.find(m => m.id === activeReceipt.memberId);
   const stats = member ? getMemberStats(member) : { annualBalance: 0 };
+  const refText = [
+    activeReceipt.bankName,
+    activeReceipt.referenceNo ? `Ref: ${activeReceipt.referenceNo}` : ''
+  ].filter(Boolean).join(' · ');
 
   doc.setFillColor(251, 191, 36);
   doc.rect(0, 0, 148, 26, 'F');
@@ -970,11 +1000,18 @@ async function generateReceiptPdfAndUpload() {
     ['Tarikh & Masa', `${formatDisplayDate(activeReceipt.date)} ${activeReceipt.time || ''}`],
     ['Diterima Daripada', activeReceipt.memberName],
     ['Perkara', `Yuran Kelab Staf (${activeReceipt.monthsCovered})`],
-    ['Jenis Bayaran', activeReceipt.method],
+    ['Jenis Bayaran', activeReceipt.method]
+  ];
+
+  if (refText) {
+    rows.push(['Bank / No. Rujukan', refText]);
+  }
+
+  rows.push(
     ['Jumlah Diterima', `RM ${Number(activeReceipt.amount).toFixed(2)}`],
     ['Dalam Perkataan', numberToMalayWords(activeReceipt.amount)],
     ['Baki Tertunggak', `RM ${Number(stats.annualBalance).toFixed(2)}`]
-  ];
+  );
 
   doc.autoTable({
     startY: 38,
@@ -1261,7 +1298,7 @@ function bindEvents() {
   });
 
   // Navigation & Quick Goto
-  document.querySelectorAll('.nav-btn').forEach(btn => {
+  document.querySelectorAll('.nav-btn[data-view]').forEach(btn => {
     btn.addEventListener('click', () => switchView(btn.dataset.view));
   });
   document.querySelectorAll('[data-goto]').forEach(btn => {
@@ -1284,15 +1321,33 @@ function bindEvents() {
     }
   });
 
-  // Receipt History Modal
+  // Receipt History Modal (Nav Bar & Quick Actions)
   const openHistory = () => {
     renderReceiptHistory();
     document.getElementById('modal-receipt-history').classList.remove('hidden');
   };
-  document.getElementById('btn-open-receipts-top').addEventListener('click', openHistory);
+  document.getElementById('btn-nav-receipts').addEventListener('click', openHistory);
   document.getElementById('btn-quick-receipts').addEventListener('click', openHistory);
   document.getElementById('btn-quick-receipts-mobile').addEventListener('click', openHistory);
   document.getElementById('history-receipt-search').addEventListener('input', renderReceiptHistory);
+
+  // Enlarge QR Modal
+  document.getElementById('btn-enlarge-qr').addEventListener('click', () => {
+    const magicUrl = getMagicLinkUrl();
+    if (!magicUrl) return;
+    const largeQrContainer = document.getElementById('magic-link-qr-large');
+    largeQrContainer.innerHTML = '';
+    if (typeof QRCode !== 'undefined') {
+      new QRCode(largeQrContainer, {
+        text: magicUrl,
+        width: 250,
+        height: 250,
+        colorDark: '#0f172a',
+        colorLight: '#ffffff'
+      });
+    }
+    document.getElementById('modal-qr-enlarge').classList.remove('hidden');
+  });
 
   // Jadual Search & Filters
   document.getElementById('jadual-search').addEventListener('input', renderJadual);
@@ -1333,8 +1388,29 @@ function bindEvents() {
       document.querySelectorAll('.method-btn').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       selectedPaymentMethod = btn.dataset.method;
+
+      const bankBox = document.getElementById('bank-details-box');
+      if (selectedPaymentMethod === 'DuitNow QR' || selectedPaymentMethod === 'Pindahan Bank') {
+        bankBox.classList.remove('hidden');
+      } else {
+        bankBox.classList.add('hidden');
+      }
     });
   });
+
+  document.querySelectorAll('.bank-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const alreadyActive = btn.classList.contains('active');
+      document.querySelectorAll('.bank-btn').forEach(b => b.classList.remove('active'));
+      if (alreadyActive) {
+        selectedBankName = '';
+      } else {
+        btn.classList.add('active');
+        selectedBankName = btn.dataset.bank || '';
+      }
+    });
+  });
+
   document.getElementById('btn-submit-payment').addEventListener('click', handleRecordPayment);
 
   // Receipt Modal Buttons
@@ -1669,23 +1745,35 @@ function renderReceiptHistory() {
   const listEl = document.getElementById('history-receipt-list');
   const filtered = [...state.payments]
     .reverse()
-    .filter(p => p.receiptNo.toLowerCase().includes(q) || p.memberName.toLowerCase().includes(q));
+    .filter(p =>
+      p.receiptNo.toLowerCase().includes(q) ||
+      p.memberName.toLowerCase().includes(q) ||
+      (p.bankName && p.bankName.toLowerCase().includes(q)) ||
+      (p.referenceNo && p.referenceNo.toLowerCase().includes(q))
+    );
 
   if (filtered.length === 0) {
     listEl.innerHTML = `<div class="locked-placeholder">Tiada rekod resit dijumpai.</div>`;
     return;
   }
 
-  listEl.innerHTML = filtered.map(p => `
-    <div class="item-card" onclick="openReceiptByNo('${p.receiptNo}')">
-      <div class="avatar-circle">🧾</div>
-      <div class="item-main">
-        <strong>${escapeHtml(p.memberName)} (${p.receiptNo})</strong>
-        <small>${formatDisplayDate(p.date)} · ${p.monthsCovered} · ${p.method}</small>
+  listEl.innerHTML = filtered.map(p => {
+    const refExtra = [
+      p.bankName,
+      p.referenceNo ? `Ref: ${p.referenceNo}` : ''
+    ].filter(Boolean).join(' · ');
+
+    return `
+      <div class="item-card" onclick="openReceiptByNo('${p.receiptNo}')">
+        <div class="avatar-circle">🧾</div>
+        <div class="item-main">
+          <strong>${escapeHtml(p.memberName)} (${p.receiptNo})</strong>
+          <small>${formatDisplayDate(p.date)} · ${p.monthsCovered} · ${p.method}${refExtra ? ' (' + escapeHtml(refExtra) + ')' : ''}</small>
+        </div>
+        <span class="badge-success">RM ${formatNum(p.amount)}</span>
       </div>
-      <span class="badge-success">RM ${formatNum(p.amount)}</span>
-    </div>
-  `).join('');
+    `;
+  }).join('');
 }
 
 function openReceiptByNo(receiptNo) {
