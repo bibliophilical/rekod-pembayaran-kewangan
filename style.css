@@ -49,12 +49,12 @@ body {
 /* Laptop Layout (Full desktop SaaS grid with Left Sidebar) */
 .app-shell.mode-laptop {
   width: 100%;
-  max-width: 1320px;
-  margin: 0 auto;
+  max-width: 100%;
+  margin: 0;
   display: grid;
   grid-template-columns: 230px 1fr;
   grid-template-rows: auto 1fr;
-  box-shadow: 0 10px 40px rgba(15, 23, 42, 0.08);
+  box-shadow: none;
 }
 
 /* Header */
@@ -169,7 +169,7 @@ body {
   background: #fff;
   border-top: 1px solid var(--border);
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(7, 1fr);
   padding: 8px 2px 10px;
   z-index: 40;
 }
@@ -182,7 +182,7 @@ body {
   align-items: center;
   justify-content: center;
   gap: 3px;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
   color: var(--muted);
   cursor: pointer;
@@ -913,11 +913,63 @@ h3 {
   border-radius: 12px;
 }
 
+.qr-clickable {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  background: #fff;
+  border: 1.5px solid #fcd34d;
+  border-radius: 10px;
+  padding: 6px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.qr-clickable:hover {
+  transform: scale(1.03);
+  border-color: var(--amber-dark);
+  box-shadow: 0 4px 12px rgba(245, 158, 11, 0.25);
+}
+
 #magic-link-qr {
   background: #fff;
-  padding: 6px;
-  border-radius: 8px;
+  padding: 0;
+  border-radius: 6px;
   flex-shrink: 0;
+}
+
+.qr-zoom-badge {
+  font-size: 10px;
+  font-weight: 800;
+  color: #92400e;
+  background: var(--amber-soft);
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.qr-modal-sheet {
+  max-width: 380px;
+  text-align: center;
+}
+
+.qr-enlarge-stage {
+  margin: 16px auto 6px;
+  padding: 20px;
+  background: #ffffff;
+  border: 2px solid var(--border);
+  border-radius: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#magic-link-qr-large img,
+#magic-link-qr-large canvas {
+  display: block;
+  margin: 0 auto;
 }
 
 .qr-wrap small {
@@ -946,6 +998,72 @@ h3 {
   border-color: var(--navy);
   background: var(--amber-soft);
   color: var(--navy);
+}
+
+/* Malaysian Bank Selector & Reference Box */
+.bank-details-box {
+  margin-top: 12px;
+  padding: 12px;
+  background: #f8fafc;
+  border: 1.5px solid var(--border);
+  border-radius: 14px;
+}
+
+.bank-details-box .field-label:first-child {
+  margin-top: 0;
+}
+
+.bank-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.mode-laptop .bank-grid {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.bank-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 8px 4px;
+  background: #fff;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text);
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.15s ease;
+}
+
+.bank-btn:hover {
+  border-color: var(--amber-dark);
+  background: #fffbeb;
+}
+
+.bank-btn.active {
+  border-color: var(--navy);
+  background: var(--amber-soft);
+  color: var(--navy);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+}
+
+.bank-logo {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  display: block;
+}
+
+.bank-btn span {
+  line-height: 1.15;
+  word-break: break-word;
 }
 
 .two-col {
