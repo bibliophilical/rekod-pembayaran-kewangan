@@ -48,8 +48,8 @@
         <span class="nav-icon">📋</span>
         <span>Jadual</span>
       </button>
-      <button class="nav-btn nav-center" data-view="rekod">
-        <span class="nav-plus">+</span>
+      <button class="nav-btn" data-view="rekod">
+        <span class="nav-icon">💳</span>
         <span>Rekod</span>
       </button>
       <button class="nav-btn" data-view="ahli">
@@ -324,7 +324,10 @@
                 <div class="fin-big" id="fin-current-balance">RM 0.00</div>
                 <div class="fin-breakdown">
                   <div class="fin-row">
-                    <span id="fin-opening-label">Baki awal 1 Jan 2026</span>
+                    <span>
+                      <span id="fin-opening-label">Baki awal 1 Jan 2026</span>
+                      <button type="button" id="btn-edit-opening-inline" class="inline-edit-btn" title="Ubah baki awal">✏️</button>
+                    </span>
                     <strong id="fin-opening-balance">RM 0.00</strong>
                   </div>
                   <div class="fin-row">
