@@ -13,13 +13,13 @@ const MONTHS_CODE = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogo', 'Se
 
 let state = {
   settings: {
-    schoolName: 'SK Taman Contoh',
-    clubName: 'Kelab Staf',
+    schoolName: '',
+    clubName: '',
     year: new Date().getFullYear(),
     monthlyFee: 10,
-    openingBalance: 2350,
-    treasurerName: 'Puan Rohana',
-    auditorName: 'Encik Ahmad bin Salleh',
+    openingBalance: 0,
+    treasurerName: '',
+    auditorName: '',
     gasUrl: ''
   },
   members: [],
@@ -139,12 +139,18 @@ function hasRealRecords() {
 
 function seedDemoData() {
   const yr = new Date().getFullYear();
+  state.settings.schoolName = 'SK Taman Contoh';
+  state.settings.clubName = 'Kelab Staf';
   state.settings.year = yr;
+  state.settings.monthlyFee = 10;
+  state.settings.openingBalance = 2350;
+  state.settings.treasurerName = 'Puan Rohana';
+  state.settings.auditorName = 'Encik Ahmad bin Salleh';
   state.members = [
-    { id: 'M001', name: 'Aminah binti Hassan', phone: '0123456789', startMonth: 1, endMonth: 12, status: 'aktif', archiveReason: '' },
-    { id: 'M002', name: 'Azman bin Karim', phone: '0198765432', startMonth: 1, endMonth: 12, status: 'aktif', archiveReason: '' },
-    { id: 'M003', name: 'Daniel Jimmy', phone: '0112233445', startMonth: 1, endMonth: 12, status: 'aktif', archiveReason: '' },
-    { id: 'M004', name: 'Farid bin Osman', phone: '0134455667', startMonth: 1, endMonth: 12, status: 'aktif', archiveReason: '' },
+    { id: 'M001', name: 'Amirul Ashraf Bin Yusof', phone: '0123456789', startMonth: 1, endMonth: 12, status: 'aktif', archiveReason: '' },
+    { id: 'M002', name: 'Luqman Hakim Bin Ariff', phone: '0198765432', startMonth: 1, endMonth: 12, status: 'aktif', archiveReason: '' },
+    { id: 'M003', name: 'Ahmad Afdzal Bin Dzulqarnain', phone: '0112233445', startMonth: 1, endMonth: 12, status: 'aktif', archiveReason: '' },
+    { id: 'M004', name: 'Abrisham Bin Tumpat', phone: '0134455667', startMonth: 1, endMonth: 12, status: 'aktif', archiveReason: '' },
     { id: 'M005', name: 'Mohd Rizal bin Ahmad', phone: '0175566778', startMonth: 1, endMonth: 12, status: 'aktif', archiveReason: '' },
     { id: 'M006', name: 'Maria Kuan', phone: '0167788990', startMonth: 1, endMonth: 12, status: 'aktif', archiveReason: '' },
     { id: 'M007', name: 'Hafiz bin Rahman', phone: '0148899001', startMonth: 1, endMonth: 5, status: 'arkib', archiveReason: 'Pindah keluar' }
@@ -282,10 +288,21 @@ function executePendingDangerAction() {
       ? 'Sandaran auto dimuat turun & data contoh dimuatkan!'
       : 'Data contoh berjaya dimuatkan!');
   } else if (pendingDangerAction.type === 'clearData') {
+    const preservedGasUrl = state.settings.gasUrl || '';
     state.members = [];
     state.payments = [];
     state.expenses = [];
     state.donations = [];
+    state.settings = {
+      schoolName: '',
+      clubName: '',
+      year: new Date().getFullYear(),
+      monthlyFee: 10,
+      openingBalance: 0,
+      treasurerName: '',
+      auditorName: '',
+      gasUrl: preservedGasUrl
+    };
     selectedMemberId = null;
     saveLocalState();
     pushToGas();
@@ -293,7 +310,7 @@ function executePendingDangerAction() {
     document.getElementById('modal-danger-confirm').classList.add('hidden');
     showToast(hadRecords
       ? 'Sandaran auto dimuat turun & semua data telah dikosongkan.'
-      : 'Semua data telah dikosongkan.');
+      : 'Semua data & maklumat kelab telah dikosongkan.');
   }
 
   pendingDangerAction = null;
@@ -398,8 +415,10 @@ function renderAll() {
 }
 
 function renderHeader() {
-  document.getElementById('hdr-school-name').textContent = state.settings.schoolName;
-  document.getElementById('hdr-club-subtitle').textContent = `${state.settings.clubName} · Yuran ${state.settings.year}`;
+  const school = state.settings.schoolName.trim() || 'Nama Sekolah Belum Diisi';
+  const club = state.settings.clubName.trim() || 'Kelab Staf';
+  document.getElementById('hdr-school-name').textContent = school;
+  document.getElementById('hdr-club-subtitle').textContent = `${club} · Yuran ${state.settings.year}`;
 
   const dot = document.getElementById('sync-dot');
   const lbl = document.getElementById('sync-label');
@@ -416,7 +435,8 @@ function renderDashboard() {
   const hr = new Date().getHours();
   const greet = hr < 12 ? 'Selamat pagi:' : (hr < 18 ? 'Selamat petang:' : 'Selamat malam:');
   document.getElementById('dash-greeting').textContent = greet;
-  document.getElementById('dash-treasurer-name').textContent = state.settings.treasurerName;
+  document.getElementById('dash-treasurer-name').textContent =
+    state.settings.treasurerName.trim() || 'Bendahari (Belum Ditetapkan)';
   document.getElementById('dash-year-label').textContent = `KUTIPAN YURAN ${state.settings.year}`;
 
   const activeMembers = state.members.filter(m => m.status === 'aktif');
@@ -1285,6 +1305,22 @@ function bindEvents() {
     });
   });
 
+  // Ikon pensel ✏️ di tab Kewangan supaya anda boleh ubah Baki Awal terus tanpa perlu masuk ke Tetapan
+  document.getElementById('btn-edit-opening-inline').addEventListener('click', () => {
+    const currentVal = Number(state.settings.openingBalance) || 0;
+    const input = prompt(`Masukkan Baki Awal Tahun ${state.settings.year} (RM):`, currentVal.toFixed(2));
+    if (input === null) return;
+    const parsed = Number(input);
+    if (isNaN(parsed) || parsed < 0) {
+      return showToast('Sila masukkan jumlah RM yang sah.');
+    }
+    state.settings.openingBalance = parsed;
+    saveLocalState();
+    pushToGas();
+    renderAll();
+    showToast('Baki awal tahun dikemas kini!');
+  });
+  
   // Rekod Payment
   document.getElementById('rekod-search-member').addEventListener('input', renderRekodMemberList);
   document.getElementById('btn-change-member').addEventListener('click', () => {
@@ -1547,13 +1583,13 @@ function bindEvents() {
 
   // Settings & Magic Link Buttons
   document.getElementById('btn-save-settings').addEventListener('click', () => {
-    state.settings.schoolName = document.getElementById('set-school-name').value.trim() || 'SK Taman Contoh';
-    state.settings.clubName = document.getElementById('set-club-name').value.trim() || 'Kelab Staf';
+    state.settings.schoolName = document.getElementById('set-school-name').value.trim();
+    state.settings.clubName = document.getElementById('set-club-name').value.trim();
     state.settings.year = Number(document.getElementById('set-year').value) || new Date().getFullYear();
-    state.settings.monthlyFee = Number(document.getElementById('set-monthly-fee').value) || 10;
+    state.settings.monthlyFee = Number(document.getElementById('set-monthly-fee').value) || 0;
     state.settings.openingBalance = Number(document.getElementById('set-opening-balance').value) || 0;
-    state.settings.treasurerName = document.getElementById('set-treasurer-name').value.trim() || 'Bendahari';
-    state.settings.auditorName = document.getElementById('set-auditor-name').value.trim() || 'Pemeriksa Kira-kira';
+    state.settings.treasurerName = document.getElementById('set-treasurer-name').value.trim();
+    state.settings.auditorName = document.getElementById('set-auditor-name').value.trim();
     saveLocalState();
     pushToGas();
     renderAll();
