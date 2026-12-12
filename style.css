@@ -170,7 +170,7 @@ body {
   border-top: 1px solid var(--border);
   display: grid;
   grid-template-columns: repeat(6, 1fr);
-  padding: 6px 2px 10px;
+  padding: 8px 2px 10px;
   z-index: 40;
 }
 
@@ -180,6 +180,7 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 3px;
   font-size: 10px;
   font-weight: 700;
@@ -193,24 +194,10 @@ body {
 
 .mode-mobile .nav-icon {
   font-size: 17px;
-}
-
-.mode-mobile .nav-center {
-  position: relative;
-  top: -12px;
-}
-
-.mode-mobile .nav-plus {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: var(--amber);
-  color: var(--navy);
-  font-size: 22px;
-  font-weight: 800;
-  display: grid;
-  place-items: center;
-  box-shadow: 0 4px 12px rgba(245, 158, 11, 0.45);
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 /* Laptop Sidebar Navigation */
@@ -257,23 +244,24 @@ body {
 
 .mode-laptop .nav-icon {
   font-size: 18px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.mode-laptop .nav-center {
-  background: var(--navy);
-  color: #fff;
-  margin: 6px 0;
+.inline-edit-btn {
+  background: rgba(255, 255, 255, 0.15);
+  border: none;
+  border-radius: 6px;
+  padding: 2px 5px;
+  font-size: 11px;
+  cursor: pointer;
+  margin-left: 4px;
 }
 
-.mode-laptop .nav-center:hover,
-.mode-laptop .nav-center.active {
-  background: var(--amber);
-  color: var(--navy);
-}
-
-.mode-laptop .nav-plus {
-  font-size: 18px;
-  font-weight: 800;
+.inline-edit-btn:hover {
+  background: rgba(255, 255, 255, 0.3);
 }
 
 /* ==================== MAIN CONTENT ==================== */
