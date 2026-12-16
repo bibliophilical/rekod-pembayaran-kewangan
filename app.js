@@ -419,7 +419,9 @@ const SVG_SYNCING = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="
 
 const SVG_SYNCED = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-cloud-check preview-icon"><path d="m17 15-5.5 5.5L9 18"/><path d="M5.516 16.07A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 3.501 7.327"/></svg>`;
 
-const SVG_LOCAL = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-cloud-exclamation-point preview-icon"><path d="M12 12v4"/><path d="M12 20h.01"/><path d="M8.128 16.949A7 7 0 1 1 15.71 8h1.79a1 1 0 0 1 0 9h-1.642"/></svg>`;
+const SVG_LOCAL = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-wifi-off preview-icon"><path d="M12 20h.01"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/><path d="M5 12.859a10 10 0 0 1 5.17-2.69"/><path d="M19 12.859a10 10 0 0 0-2.007-1.523"/><path d="M2 8.82a15 15 0 0 1 4.177-2.643"/><path d="M22 8.82a15 15 0 0 0-11.288-3.764"/><path d="m2 2 20 20"/></svg>`;
+
+const SVG_ERROR = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-cloud-exclamation-point preview-icon"><path d="M12 12v4"/><path d="M12 20h.01"/><path d="M8.128 16.949A7 7 0 1 1 15.71 8h1.79a1 1 0 0 1 0 9h-1.642"/></svg>`;
 
 function setSyncStatus(status) {
   const pill = document.getElementById('sync-indicator');
@@ -446,10 +448,10 @@ function setSyncStatus(status) {
     iconWrap.classList.remove('hidden');
   } else if (status === 'error') {
     pill.classList.add('is-error');
-    pill.title = 'Gagal menyegerak. Klik untuk cuba semula.';
+    pill.title = 'Gagal segerak. Klik untuk cuba semula.';
     dot.classList.add('hidden');
-    lbl.textContent = 'Gagal Sync';
-    iconWrap.innerHTML = SVG_SYNCING;
+    lbl.textContent = 'Gagal Segerak';
+    iconWrap.innerHTML = SVG_ERROR;
     iconWrap.classList.remove('hidden');
   } else {
     // Mod Lokal (tiada URL Google Apps Script)
