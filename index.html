@@ -31,7 +31,10 @@
         <div class="school-crest">🏫</div>
         <div class="school-meta">
           <h1 id="hdr-school-name">SK Taman Contoh</h1>
-          <p id="hdr-club-subtitle">Kelab Staf · Yuran 2026</p>
+          <p class="hdr-subtitle-row">
+            <span id="hdr-club-subtitle">Kelab Staf · Yuran</span>
+            <select id="hdr-year-select" class="year-select" title="Tukar Tahun Sesi" aria-label="Tukar Tahun Sesi"></select>
+          </p>
         </div>
       </div>
 
@@ -399,6 +402,7 @@
                     <span>
                       <span id="fin-opening-label">Baki awal 1 Jan 2026</span>
                       <button type="button" id="btn-edit-opening-inline" class="inline-edit-btn" title="Ubah baki awal">✏️</button>
+                      <button type="button" id="btn-carry-forward-fin" class="inline-edit-btn carry-forward-pill" title="Bawa baki akhir tahun lepas sebagai baki awal">📥 Bawa Baki</button>
                     </span>
                     <strong id="fin-opening-balance">RM 0.00</strong>
                   </div>
@@ -463,7 +467,10 @@
                 </div>
               </div>
 
-              <label class="field-label">Baki Awal Tahun (RM)</label>
+              <div class="label-action-row">
+                <label class="field-label" for="set-opening-balance">Baki Awal Tahun (RM)</label>
+                <button type="button" id="btn-carry-forward-set" class="link-btn">📥 Bawa baki akhir tahun lepas</button>
+              </div>
               <input type="number" id="set-opening-balance" step="0.01" class="input-field" placeholder="0.00" />
 
               <div class="two-col">
