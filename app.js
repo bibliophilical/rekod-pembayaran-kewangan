@@ -10,6 +10,37 @@ const MONTHS_FULL = [
   'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'
 ];
 const MONTHS_CODE = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogo', 'Sep', 'Okt', 'Nov', 'Dis'];
+const BANK_ICON_BASE = 'icons/Malaysia%20Payment%20Logos/';
+const BANK_FOLDERS_CACHE_KEY = 'kelab_staf_bank_folders_v1';
+const MALAYSIA_BANKS = [
+  { name: 'Maybank', folder: 'Maybank' },
+  { name: 'CIMB Bank', folder: 'CIMB Bank' },
+  { name: 'Public Bank', folder: 'Public Bank' },
+  { name: 'RHB Bank', folder: 'RHB Bank' },
+  { name: 'Hong Leong Bank', folder: 'Hong Leong Bank' },
+  { name: 'AmBank', folder: 'AmBank' },
+  { name: 'Bank Islam', folder: 'Bank Islam' },
+  { name: 'Bank Rakyat', folder: 'Bank Rakyat' },
+  { name: 'Bank Muamalat', folder: 'Bank Muamalat' },
+  { name: 'BSN', folder: 'BSN' },
+  { name: 'Affin Bank', folder: 'Affin Bank' },
+  { name: 'Alliance Bank', folder: 'Alliance Bank' },
+  { name: 'OCBC Bank', folder: 'OCBC Bank' },
+  { name: 'UOB', folder: 'UOB' },
+  { name: 'HSBC', folder: 'HSBC' },
+  { name: 'Standard Chartered', folder: 'Standard Chartered' },
+  { name: 'Agrobank', folder: 'Agrobank' },
+  { name: 'Al Rajhi Bank', folder: 'Al Rajhi Bank' },
+  { name: 'Kuwait Finance House', folder: 'Kuwait Finance House' },
+  { name: 'MBSB Bank', folder: 'MBSB Bank' },
+  { name: 'Citibank', folder: 'Citibank' },
+  { name: 'GXBank', folder: 'GXBank' },
+  { name: 'AEON Bank', folder: 'AEON Bank' },
+  { name: 'Boost', folder: 'Boost' },
+  { name: "Touch 'n Go eWallet", folder: "Touch 'n Go eWallet" },
+  { name: 'DuitNow', folder: 'DuitNow' },
+  { name: 'GrabPay', folder: 'GrabPay' }
+];
 
 let state = {
   settings: {
@@ -48,6 +79,7 @@ document.addEventListener('DOMContentLoaded', () => {
   populateMonthSelects();
   bindEvents();
   renderAll();
+  loadBankFoldersFromGitHub();
 
   if (state.settings.gasUrl) {
     pullFromGas();
@@ -503,6 +535,7 @@ function renderAll() {
   renderJadual();
   renderRekodMemberList();
   renderSelectedMemberBox();
+  renderBankGrid();
   renderAhliList();
   renderKewangan();
   renderSettingsForm();
@@ -771,6 +804,72 @@ function renderSelectedMemberBox() {
 
   document.getElementById('pay-date').value = todayISO();
   updateCoveredPreview();
+}
+
+function renderBankGrid() {
+  const grid = document.getElementById('bank-grid');
+  if (!grid) return;
+
+  const searchInput = document.getElementById('bank-search-input');
+  const q = searchInput ? searchInput.value.toLowerCase().trim() : '';
+
+  const filtered = MALAYSIA_BANKS.filter(b => b.name.toLowerCase().includes(q));
+  if (filtered.length === 0) {
+    grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:#64748b;font-size:12px;padding:12px;">Tiada bank dijumpai.</div>`;
+    return;
+  }
+
+  grid.innerHTML = filtered.map(bank => {
+    const isActive = selectedBankName === bank.name ? 'active' : '';
+    const imgSrc = `${BANK_ICON_BASE}${encodeURIComponent(bank.folder)}/Square.png`;
+    return `
+      <button type="button" class="bank-btn ${isActive}" data-bank="${escapeHtml(bank.name)}">
+        <img
+          src="${imgSrc}"
+          alt="${escapeHtml(bank.name)}"
+          class="bank-logo"
+          loading="lazy"
+          onerror="this.style.display='none'"
+        />
+        <span>${escapeHtml(bank.name)}</span>
+      </button>
+    `;
+  }).join('');
+}
+
+async function loadBankFoldersFromGitHub() {
+  const cached = localStorage.getItem(BANK_FOLDERS_CACHE_KEY);
+  if (cached) {
+    try {
+      const parsed = JSON.parse(cached);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        MALAYSIA_BANKS.splice(0, MALAYSIA_BANKS.length, ...parsed);
+        renderBankGrid();
+        return;
+      }
+    } catch (e) {}
+  }
+
+  try {
+    const res = await fetch(
+      'https://api.github.com/repos/bibliophilical/rekod-pembayaran-kewangan/contents/icons/Malaysia%20Payment%20Logos'
+    );
+    const items = await res.json();
+    if (Array.isArray(items)) {
+      const dirs = items
+        .filter(item => item.type === 'dir')
+        .map(item => ({ name: item.name, folder: item.name }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+
+      if (dirs.length > 0) {
+        MALAYSIA_BANKS.splice(0, MALAYSIA_BANKS.length, ...dirs);
+        localStorage.setItem(BANK_FOLDERS_CACHE_KEY, JSON.stringify(dirs));
+        renderBankGrid();
+      }
+    }
+  } catch (err) {
+    console.warn('Menggunakan senarai bank sandaran:', err);
+  }
 }
 
 function setPaymentAmount(val) {
@@ -1051,7 +1150,8 @@ function handleRecordPayment() {
   document.getElementById('pay-notes').value = '';
   document.getElementById('pay-ref-no').value = '';
   selectedBankName = '';
-  document.querySelectorAll('.bank-btn').forEach(b => b.classList.remove('active'));
+  const bankSearchEl = document.getElementById('bank-search-input');
+  if (bankSearchEl) bankSearchEl.value = '';
   document.getElementById('overpayment-alert-box').classList.add('hidden');
   renderAll();
 
@@ -1604,18 +1704,21 @@ function bindEvents() {
     });
   });
 
-  document.querySelectorAll('.bank-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const alreadyActive = btn.classList.contains('active');
-      document.querySelectorAll('.bank-btn').forEach(b => b.classList.remove('active'));
-      if (alreadyActive) {
-        selectedBankName = '';
-      } else {
-        btn.classList.add('active');
-        selectedBankName = btn.dataset.bank || '';
-      }
+  const bankSearchInput = document.getElementById('bank-search-input');
+  if (bankSearchInput) {
+    bankSearchInput.addEventListener('input', renderBankGrid);
+  }
+
+  const bankGrid = document.getElementById('bank-grid');
+  if (bankGrid) {
+    bankGrid.addEventListener('click', (e) => {
+      const btn = e.target.closest('.bank-btn');
+      if (!btn) return;
+      const clickedBank = btn.dataset.bank || '';
+      selectedBankName = (selectedBankName === clickedBank) ? '' : clickedBank;
+      renderBankGrid();
     });
-  });
+  }
 
   document.getElementById('btn-submit-payment').addEventListener('click', handleRecordPayment);
 
