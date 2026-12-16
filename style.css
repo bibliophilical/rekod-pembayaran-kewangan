@@ -1083,10 +1083,14 @@ h3 {
   grid-template-columns: repeat(3, 1fr);
   gap: 6px;
   margin-bottom: 6px;
+  max-height: 215px;
+  overflow-y: auto;
+  padding-right: 4px;
 }
 
 .mode-laptop .bank-grid {
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
+  max-height: 240px;
 }
 
 .bank-btn {
@@ -1120,8 +1124,9 @@ h3 {
 }
 
 .bank-logo {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
   flex-shrink: 0;
   display: block;
 }
