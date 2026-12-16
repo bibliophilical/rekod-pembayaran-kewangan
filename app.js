@@ -1,5 +1,5 @@
 /**
- * Sistem Kutipan Yuran Kelab Staf - Frontend Logic, Layout Toggle, Magic Link, Overpayment & Data Protection
+ * Sistem Kutipan Yuran Kelab Staf - Frontend Logic, Layout Toggle, Magic Link, Overpayment, Data Protection & Multi-Year Support
  */
 
 const STORAGE_KEY = 'kelab_staf_yuran_v1';
@@ -18,6 +18,7 @@ let state = {
     year: new Date().getFullYear(),
     monthlyFee: 10,
     openingBalance: 0,
+    openingBalances: {},
     treasurerName: '',
     auditorName: '',
     gasUrl: ''
@@ -116,6 +117,13 @@ function loadLocalState() {
         ...parsed,
         settings: { ...state.settings, ...(parsed.settings || {}) }
       };
+      if (!state.settings.openingBalances || typeof state.settings.openingBalances !== 'object') {
+        state.settings.openingBalances = {};
+      }
+      const initYr = String(state.settings.year || new Date().getFullYear());
+      if (state.settings.openingBalances[initYr] === undefined && Number(state.settings.openingBalance) > 0) {
+        state.settings.openingBalances[initYr] = Number(state.settings.openingBalance);
+      }
     } catch (e) {
       console.error('Gagal baca localStorage:', e);
     }
@@ -145,32 +153,33 @@ function seedDemoData() {
   state.settings.year = yr;
   state.settings.monthlyFee = 10;
   state.settings.openingBalance = 2350;
+  state.settings.openingBalances = { [yr]: 2350 };
   state.settings.treasurerName = 'Puan Rohana';
   state.settings.auditorName = 'Encik Ahmad bin Salleh';
   state.members = [
-    { id: 'M001', name: 'Amirul Ashraf Bin Yusof', phone: '0123456789', startMonth: 1, endMonth: 12, status: 'aktif', archiveReason: '' },
-    { id: 'M002', name: 'Luqman Hakim Bin Ariff', phone: '0198765432', startMonth: 1, endMonth: 12, status: 'aktif', archiveReason: '' },
-    { id: 'M003', name: 'Ahmad Afdzal Bin Dzulqarnain', phone: '0112233445', startMonth: 1, endMonth: 12, status: 'aktif', archiveReason: '' },
-    { id: 'M004', name: 'Abrisham Bin Tumpat', phone: '0134455667', startMonth: 1, endMonth: 12, status: 'aktif', archiveReason: '' },
-    { id: 'M005', name: 'Mohd Rizal bin Ahmad', phone: '0175566778', startMonth: 1, endMonth: 12, status: 'aktif', archiveReason: '' },
-    { id: 'M006', name: 'Maria Kuan', phone: '0167788990', startMonth: 1, endMonth: 12, status: 'aktif', archiveReason: '' },
-    { id: 'M007', name: 'Hafiz bin Rahman', phone: '0148899001', startMonth: 1, endMonth: 5, status: 'arkib', archiveReason: 'Pindah keluar' }
+    { id: 'M001', name: 'Amirul Ashraf Bin Yusof', phone: '0123456789', joinYear: yr, startMonth: 1, endMonth: 12, status: 'aktif', archiveReason: '' },
+    { id: 'M002', name: 'Luqman Hakim Bin Ariff', phone: '0198765432', joinYear: yr, startMonth: 1, endMonth: 12, status: 'aktif', archiveReason: '' },
+    { id: 'M003', name: 'Ahmad Afdzal Bin Dzulqarnain', phone: '0112233445', joinYear: yr, startMonth: 1, endMonth: 12, status: 'aktif', archiveReason: '' },
+    { id: 'M004', name: 'Abrisham Bin Tumpat', phone: '0134455667', joinYear: yr, startMonth: 1, endMonth: 12, status: 'aktif', archiveReason: '' },
+    { id: 'M005', name: 'Mohd Rizal bin Ahmad', phone: '0175566778', joinYear: yr, startMonth: 1, endMonth: 12, status: 'aktif', archiveReason: '' },
+    { id: 'M006', name: 'Maria Kuan', phone: '0167788990', joinYear: yr, startMonth: 1, endMonth: 12, status: 'aktif', archiveReason: '' },
+    { id: 'M007', name: 'Hafiz bin Rahman', phone: '0148899001', joinYear: yr, startMonth: 1, endMonth: 5, status: 'arkib', archiveReason: 'Pindah keluar' }
   ];
   state.payments = [
-    { receiptNo: `R-${yr}-0001`, date: `${yr}-01-15`, time: '09:15 AM', memberId: 'M001', memberName: 'Aminah binti Hassan', amount: 120, method: 'Pindahan Bank', monthsCovered: `Jan - Dis ${yr}`, notes: '' },
-    { receiptNo: `R-${yr}-0002`, date: `${yr}-02-10`, time: '10:30 AM', memberId: 'M002', memberName: 'Azman bin Karim', amount: 120, method: 'Tunai', monthsCovered: `Jan - Dis ${yr}`, notes: '' },
-    { receiptNo: `R-${yr}-0003`, date: `${yr}-03-05`, time: '11:05 AM', memberId: 'M003', memberName: 'Daniel Jimmy', amount: 80, method: 'DuitNow QR', monthsCovered: `Jan - Ogo ${yr}`, notes: '' },
-    { receiptNo: `R-${yr}-0004`, date: `${yr}-03-20`, time: '02:10 PM', memberId: 'M004', memberName: 'Farid bin Osman', amount: 120, method: 'Tunai', monthsCovered: `Jan - Dis ${yr}`, notes: '' },
-    { receiptNo: `R-${yr}-0005`, date: `${yr}-04-02`, time: '08:45 AM', memberId: 'M005', memberName: 'Mohd Rizal bin Ahmad', amount: 30, method: 'Tunai', monthsCovered: `Jan - Mac ${yr}`, notes: '' },
-    { receiptNo: `R-${yr}-0006`, date: `${yr}-05-12`, time: '01:20 PM', memberId: 'M006', memberName: 'Maria Kuan', amount: 120, method: 'DuitNow QR', monthsCovered: `Jan - Dis ${yr}`, notes: '' },
-    { receiptNo: `R-${yr}-0007`, date: `${yr}-05-25`, time: '04:00 PM', memberId: 'M007', memberName: 'Hafiz bin Rahman', amount: 50, method: 'Tunai', monthsCovered: `Jan - Mei ${yr}`, notes: 'Pindah sekolah' }
+    { sessionYear: yr, receiptNo: `R-${yr}-0001`, date: `${yr}-01-15`, time: '09:15 AM', memberId: 'M001', memberName: 'Amirul Ashraf Bin Yusof', amount: 120, method: 'Pindahan Bank', monthsCovered: `Jan - Dis ${yr}`, notes: '' },
+    { sessionYear: yr, receiptNo: `R-${yr}-0002`, date: `${yr}-02-10`, time: '10:30 AM', memberId: 'M002', memberName: 'Luqman Hakim Bin Ariff', amount: 120, method: 'Tunai', monthsCovered: `Jan - Dis ${yr}`, notes: '' },
+    { sessionYear: yr, receiptNo: `R-${yr}-0003`, date: `${yr}-03-05`, time: '11:05 AM', memberId: 'M003', memberName: 'Ahmad Afdzal Bin Dzulqarnain', amount: 80, method: 'DuitNow QR', monthsCovered: `Jan - Ogo ${yr}`, notes: '' },
+    { sessionYear: yr, receiptNo: `R-${yr}-0004`, date: `${yr}-03-20`, time: '02:10 PM', memberId: 'M004', memberName: 'Abrisham Bin Tumpat', amount: 120, method: 'Tunai', monthsCovered: `Jan - Dis ${yr}`, notes: '' },
+    { sessionYear: yr, receiptNo: `R-${yr}-0005`, date: `${yr}-04-02`, time: '08:45 AM', memberId: 'M005', memberName: 'Mohd Rizal bin Ahmad', amount: 30, method: 'Tunai', monthsCovered: `Jan - Mac ${yr}`, notes: '' },
+    { sessionYear: yr, receiptNo: `R-${yr}-0006`, date: `${yr}-05-12`, time: '01:20 PM', memberId: 'M006', memberName: 'Maria Kuan', amount: 120, method: 'DuitNow QR', monthsCovered: `Jan - Dis ${yr}`, notes: '' },
+    { sessionYear: yr, receiptNo: `R-${yr}-0007`, date: `${yr}-05-25`, time: '04:00 PM', memberId: 'M007', memberName: 'Hafiz bin Rahman', amount: 50, method: 'Tunai', monthsCovered: `Jan - Mei ${yr}`, notes: 'Pindah sekolah' }
   ];
   state.expenses = [
-    { voucherNo: `B-${yr}-0001`, date: `${yr}-02-18`, category: 'Jamuan / Mesyuarat', reason: 'Jamuan Mesyuarat Agung Kelab Staf', payee: 'Katering Sri Melati', amount: 350, notes: '' },
-    { voucherNo: `B-${yr}-0002`, date: `${yr}-05-16`, category: 'Hadiah / Cenderamata', reason: 'Hadiah Sambutan Hari Guru', payee: 'Kedai Cenderamata Maju', amount: 480, notes: '' }
+    { sessionYear: yr, voucherNo: `B-${yr}-0001`, date: `${yr}-02-18`, category: 'Jamuan / Mesyuarat', reason: 'Jamuan Mesyuarat Agung Kelab Staf', payee: 'Katering Sri Melati', amount: 350, notes: '' },
+    { sessionYear: yr, voucherNo: `B-${yr}-0002`, date: `${yr}-05-16`, category: 'Hadiah / Cenderamata', reason: 'Hadiah Sambutan Hari Guru', payee: 'Kedai Cenderamata Maju', amount: 480, notes: '' }
   ];
   state.donations = [
-    { receiptNo: `S-${yr}-0001`, date: `${yr}-05-10`, donor: 'PIBG Sekolah', purpose: 'Sumbangan Majlis Hari Guru', amount: 500, method: 'Pindahan Bank', notes: '' }
+    { sessionYear: yr, receiptNo: `S-${yr}-0001`, date: `${yr}-05-10`, donor: 'PIBG Sekolah', purpose: 'Sumbangan Majlis Hari Guru', amount: 500, method: 'Pindahan Bank', notes: '' }
   ];
   saveLocalState();
 }
@@ -222,6 +231,13 @@ function handleRestoreJsonFile(event) {
           ...restored.settings,
           gasUrl: restored.settings.gasUrl || currentGasUrl
         };
+      }
+      if (!state.settings.openingBalances || typeof state.settings.openingBalances !== 'object') {
+        state.settings.openingBalances = {};
+      }
+      const restoredYr = String(state.settings.year || new Date().getFullYear());
+      if (state.settings.openingBalances[restoredYr] === undefined && Number(state.settings.openingBalance) > 0) {
+        state.settings.openingBalances[restoredYr] = Number(state.settings.openingBalance);
       }
 
       saveLocalState();
@@ -300,6 +316,7 @@ function executePendingDangerAction() {
       year: new Date().getFullYear(),
       monthlyFee: 10,
       openingBalance: 0,
+      openingBalances: {},
       treasurerName: '',
       auditorName: '',
       gasUrl: preservedGasUrl
@@ -317,11 +334,88 @@ function executePendingDangerAction() {
   pendingDangerAction = null;
 }
 
+// ==================== MULTI-YEAR HELPERS ====================
+function getRecordYear(rec, docNoField) {
+  if (rec && rec.sessionYear) return Number(rec.sessionYear);
+  const docMatch = String((rec && rec[docNoField]) || '').match(/\b(20\d{2})\b/);
+  if (docMatch) return Number(docMatch[1]);
+  const dateMatch = String((rec && rec.date) || '').match(/^(20\d{2})-/);
+  if (dateMatch) return Number(dateMatch[1]);
+  return Number(state.settings.year) || new Date().getFullYear();
+}
+
+function getSessionPayments(year = Number(state.settings.year)) {
+  return state.payments.filter(p => getRecordYear(p, 'receiptNo') === Number(year));
+}
+
+function getSessionExpenses(year = Number(state.settings.year)) {
+  return state.expenses.filter(e => getRecordYear(e, 'voucherNo') === Number(year));
+}
+
+function getSessionDonations(year = Number(state.settings.year)) {
+  return state.donations.filter(d => getRecordYear(d, 'receiptNo') === Number(year));
+}
+
+function getOpeningBalanceForYear(year = Number(state.settings.year)) {
+  const map = state.settings.openingBalances || {};
+  const key = String(year);
+  if (map[key] !== undefined && map[key] !== null && map[key] !== '') {
+    return Number(map[key]) || 0;
+  }
+  if (Object.keys(map).length === 0 && Number(year) === Number(state.settings.year)) {
+    return Number(state.settings.openingBalance) || 0;
+  }
+  return 0;
+}
+
+function setOpeningBalanceForYear(year, amount) {
+  if (!state.settings.openingBalances || typeof state.settings.openingBalances !== 'object') {
+    state.settings.openingBalances = {};
+  }
+  const val = Number(amount) || 0;
+  state.settings.openingBalances[String(year)] = val;
+  if (Number(year) === Number(state.settings.year)) {
+    state.settings.openingBalance = val;
+  }
+}
+
+function getMemberYearBounds(member, year = Number(state.settings.year)) {
+  const yr = Number(year);
+  const joinYr = Number(member.joinYear || 0);
+  if (joinYr && yr < joinYr) {
+    return { start: 13, end: 0 };
+  }
+  if (member.status === 'aktif' && joinYr && yr > joinYr) {
+    return { start: 1, end: 12 };
+  }
+  return {
+    start: Number(member.startMonth) || 1,
+    end: Number(member.endMonth) || 12
+  };
+}
+
+function carryForwardFromPreviousYear() {
+  const currentYr = Number(state.settings.year);
+  const prevYr = currentYr - 1;
+  const prevFin = getFinancialSummary(prevYr);
+  const closingPrev = Number(prevFin.currentBalance) || 0;
+
+  const ok = confirm(
+    `Bawa baki akhir tahun ${prevYr} (RM ${closingPrev.toFixed(2)}) sebagai Baki Awal tahun ${currentYr}?`
+  );
+  if (!ok) return;
+
+  setOpeningBalanceForYear(currentYr, closingPrev);
+  saveLocalState();
+  pushToGas();
+  renderAll();
+  showToast(`Baki akhir ${prevYr} (RM ${closingPrev.toFixed(2)}) dibawa ke tahun ${currentYr}!`);
+}
+
 // ==================== CALCULATIONS ====================
-function getMemberStats(member) {
+function getMemberStats(member, year = Number(state.settings.year)) {
   const fee = Number(state.settings.monthlyFee) || 10;
-  const start = Number(member.startMonth) || 1;
-  const end = Number(member.endMonth) || 12;
+  const { start, end } = getMemberYearBounds(member, year);
 
   const eligibleMonths = [];
   for (let m = start; m <= end; m++) {
@@ -329,12 +423,12 @@ function getMemberStats(member) {
   }
 
   const annualDue = eligibleMonths.length * fee;
-  const totalPaid = state.payments
+  const totalPaid = getSessionPayments(year)
     .filter(p => p.memberId === member.id)
     .reduce((sum, p) => sum + Number(p.amount), 0);
 
   const now = new Date();
-  const sysYear = Number(state.settings.year);
+  const sysYear = Number(year);
   const cutoffMonth = sysYear < now.getFullYear() ? 12 : (sysYear > now.getFullYear() ? 1 : now.getMonth() + 1);
 
   const dueToDateMonths = eligibleMonths.filter(m => m <= cutoffMonth);
@@ -370,11 +464,11 @@ function getMemberStats(member) {
   };
 }
 
-function getFinancialSummary() {
-  const opening = Number(state.settings.openingBalance) || 0;
-  const totalFees = state.payments.reduce((s, p) => s + Number(p.amount), 0);
-  const totalDonations = state.donations.reduce((s, d) => s + Number(d.amount), 0);
-  const totalExpenses = state.expenses.reduce((s, e) => s + Number(e.amount), 0);
+function getFinancialSummary(year = Number(state.settings.year)) {
+  const opening = getOpeningBalanceForYear(year);
+  const totalFees = getSessionPayments(year).reduce((s, p) => s + Number(p.amount), 0);
+  const totalDonations = getSessionDonations(year).reduce((s, d) => s + Number(d.amount), 0);
+  const totalExpenses = getSessionExpenses(year).reduce((s, e) => s + Number(e.amount), 0);
   const currentBalance = opening + totalFees + totalDonations - totalExpenses;
 
   return { opening, totalFees, totalDonations, totalExpenses, currentBalance };
@@ -382,9 +476,8 @@ function getFinancialSummary() {
 
 function calculateMonthsCoveredText(member, prevPaid, addedAmount) {
   const fee = Number(state.settings.monthlyFee) || 10;
-  const start = Number(member.startMonth) || 1;
-  const end = Number(member.endMonth) || 12;
-  const yr = state.settings.year;
+  const yr = Number(state.settings.year);
+  const { start, end } = getMemberYearBounds(member, yr);
 
   const eligible = [];
   for (let m = start; m <= end; m++) eligible.push(m);
@@ -466,8 +559,24 @@ function setSyncStatus(status) {
 function renderHeader() {
   const school = state.settings.schoolName.trim() || 'Nama Sekolah Belum Diisi';
   const club = state.settings.clubName.trim() || 'Kelab Staf';
+  const activeYear = Number(state.settings.year) || new Date().getFullYear();
+
   document.getElementById('hdr-school-name').textContent = school;
-  document.getElementById('hdr-club-subtitle').textContent = `${club} · Yuran ${state.settings.year}`;
+  document.getElementById('hdr-club-subtitle').textContent = `${club} · Yuran`;
+
+  const yearSelect = document.getElementById('hdr-year-select');
+  if (yearSelect) {
+    const nowYr = new Date().getFullYear();
+    const yearsSet = new Set([nowYr - 1, nowYr, nowYr + 1, activeYear]);
+    state.payments.forEach(p => yearsSet.add(getRecordYear(p, 'receiptNo')));
+    state.expenses.forEach(e => yearsSet.add(getRecordYear(e, 'voucherNo')));
+    state.donations.forEach(d => yearsSet.add(getRecordYear(d, 'receiptNo')));
+
+    const sortedYears = Array.from(yearsSet).filter(Boolean).sort((a, b) => a - b);
+    yearSelect.innerHTML = sortedYears
+      .map(y => `<option value="${y}" ${y === activeYear ? 'selected' : ''}>${y}</option>`)
+      .join('');
+  }
 
   if (state.settings.gasUrl) {
     setSyncStatus('synced');
@@ -487,7 +596,7 @@ function renderDashboard() {
   const activeMembers = state.members.filter(m => m.status === 'aktif');
   const allStats = activeMembers.map(m => ({ member: m, stats: getMemberStats(m) }));
 
-  const totalCollected = state.payments.reduce((s, p) => s + Number(p.amount), 0);
+  const totalCollected = getSessionPayments(state.settings.year).reduce((s, p) => s + Number(p.amount), 0);
   const annualTarget = state.members.reduce((s, m) => s + getMemberStats(m).annualDue, 0);
   const pct = annualTarget > 0 ? Math.min(100, Math.round((totalCollected / annualTarget) * 100)) : 0;
 
@@ -721,8 +830,9 @@ function renderAhliList() {
 
   listEl.innerHTML = filtered.map(m => {
     const stats = getMemberStats(m);
+    const bounds = getMemberYearBounds(m, state.settings.year);
     const sub = m.status === 'aktif'
-      ? `${m.phone || 'Tiada no. tel'} · Mula ${MONTHS_CODE[(m.startMonth || 1) - 1]} ${state.settings.year}`
+      ? `${m.phone || 'Tiada no. tel'} · Mula ${MONTHS_CODE[(bounds.start || 1) - 1]} ${state.settings.year}`
       : `${m.archiveReason || 'Diarkib'} · Hingga ${MONTHS_CODE[(m.endMonth || 12) - 1]} ${state.settings.year}`;
 
     const badge = stats.annualBalance <= 0
@@ -743,8 +853,12 @@ function renderAhliList() {
 }
 
 function renderKewangan() {
-  const fin = getFinancialSummary();
-  document.getElementById('fin-opening-label').textContent = `Baki awal 1 Jan ${state.settings.year}`;
+  const yr = Number(state.settings.year);
+  const fin = getFinancialSummary(yr);
+  document.getElementById('fin-opening-label').textContent = `Baki awal 1 Jan ${yr}`;
+  const cfFinBtn = document.getElementById('btn-carry-forward-fin');
+  if (cfFinBtn) cfFinBtn.textContent = `📥 Bawa Baki ${yr - 1}`;
+
   document.getElementById('fin-current-balance').textContent = `RM ${fin.currentBalance.toFixed(2)}`;
   document.getElementById('fin-opening-balance').textContent = `RM ${fin.opening.toFixed(2)}`;
   document.getElementById('fin-total-fees').textContent = `RM ${fin.totalFees.toFixed(2)}`;
@@ -752,7 +866,7 @@ function renderKewangan() {
   document.getElementById('fin-total-expenses').textContent = `RM ${fin.totalExpenses.toFixed(2)}`;
 
   const combined = [
-    ...state.expenses.map(e => ({
+    ...getSessionExpenses(yr).map(e => ({
       type: 'expense',
       id: e.voucherNo,
       date: e.date,
@@ -760,7 +874,7 @@ function renderKewangan() {
       sub: `${e.category}${e.payee ? ' · ' + e.payee : ''}`,
       amount: Number(e.amount)
     })),
-    ...state.donations.map(d => ({
+    ...getSessionDonations(yr).map(d => ({
       type: 'donation',
       id: d.receiptNo,
       date: d.date,
@@ -774,7 +888,7 @@ function renderKewangan() {
 
   const listEl = document.getElementById('fin-ledger-list');
   if (combined.length === 0) {
-    listEl.innerHTML = `<div class="locked-placeholder">Belum ada rekod perbelanjaan atau sumbangan.</div>`;
+    listEl.innerHTML = `<div class="locked-placeholder">Belum ada rekod perbelanjaan atau sumbangan bagi tahun ${yr}.</div>`;
     return;
   }
 
@@ -797,7 +911,13 @@ function renderSettingsForm() {
   document.getElementById('set-club-name').value = state.settings.clubName;
   document.getElementById('set-year').value = state.settings.year;
   document.getElementById('set-monthly-fee').value = state.settings.monthlyFee;
-  document.getElementById('set-opening-balance').value = state.settings.openingBalance;
+  document.getElementById('set-opening-balance').value = getOpeningBalanceForYear(state.settings.year);
+
+  const cfSetBtn = document.getElementById('btn-carry-forward-set');
+  if (cfSetBtn) {
+    cfSetBtn.textContent = `📥 Bawa baki akhir ${Number(state.settings.year) - 1}`;
+  }
+
   document.getElementById('set-treasurer-name').value = state.settings.treasurerName;
   document.getElementById('set-auditor-name').value = state.settings.auditorName;
   document.getElementById('set-gas-url').value = state.settings.gasUrl || '';
@@ -853,7 +973,8 @@ function handleRecordPayment() {
     return;
   }
 
-  const prevStats = getMemberStats(member);
+  const sessionYear = Number(state.settings.year);
+  const prevStats = getMemberStats(member, sessionYear);
   const excess = rawAmount - prevStats.annualBalance;
   const dateVal = document.getElementById('pay-date').value || todayISO();
   const timeVal = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
@@ -886,9 +1007,10 @@ function handleRecordPayment() {
   }
 
   if (donationAmount > 0) {
-    const donReceiptNo = `S-${state.settings.year}-${String(state.donations.length + 1).padStart(4, '0')}`;
+    const donReceiptNo = `S-${sessionYear}-${String(getSessionDonations(sessionYear).length + 1).padStart(4, '0')}`;
     const refExtra = [bankName, referenceNo ? `Ref: ${referenceNo}` : ''].filter(Boolean).join(' · ');
     state.donations.push({
+      sessionYear,
       receiptNo: donReceiptNo,
       date: dateVal,
       donor: member.name,
@@ -902,10 +1024,11 @@ function handleRecordPayment() {
   let createdPayment = null;
   if (feeAmount > 0) {
     const monthsCovered = calculateMonthsCoveredText(member, prevStats.totalPaid, feeAmount);
-    const nextNum = String(state.payments.length + 1).padStart(4, '0');
-    const receiptNo = `R-${state.settings.year}-${nextNum}`;
+    const nextNum = String(getSessionPayments(sessionYear).length + 1).padStart(4, '0');
+    const receiptNo = `R-${sessionYear}-${nextNum}`;
 
     createdPayment = {
+      sessionYear,
       receiptNo,
       date: dateVal,
       time: timeVal,
@@ -942,7 +1065,8 @@ function handleRecordPayment() {
 function openReceiptModal(payment, bannerText = '✅ Bayaran direkodkan. Jadual dan paparan umum telah dikemas kini.') {
   activeReceipt = payment;
   const member = state.members.find(m => m.id === payment.memberId);
-  const stats = member ? getMemberStats(member) : { annualBalance: 0 };
+  const rcpYear = getRecordYear(payment, 'receiptNo');
+  const stats = member ? getMemberStats(member, rcpYear) : { annualBalance: 0 };
 
   document.getElementById('rcp-success-banner').textContent = bannerText;
   document.getElementById('rcp-school').textContent = state.settings.schoolName;
@@ -976,7 +1100,8 @@ function openReceiptModal(payment, bannerText = '✅ Bayaran direkodkan. Jadual 
 
 function getReceiptPlainText(payment) {
   const member = state.members.find(m => m.id === payment.memberId);
-  const stats = member ? getMemberStats(member) : { annualBalance: 0 };
+  const rcpYear = getRecordYear(payment, 'receiptNo');
+  const stats = member ? getMemberStats(member, rcpYear) : { annualBalance: 0 };
   const refText = [
     payment.bankName,
     payment.referenceNo ? `Ref: ${payment.referenceNo}` : ''
@@ -1022,7 +1147,8 @@ async function generateReceiptPdfAndUpload() {
   const doc = new jsPDF({ unit: 'mm', format: 'a5' });
 
   const member = state.members.find(m => m.id === activeReceipt.memberId);
-  const stats = member ? getMemberStats(member) : { annualBalance: 0 };
+  const rcpYear = getRecordYear(activeReceipt, 'receiptNo');
+  const stats = member ? getMemberStats(member, rcpYear) : { annualBalance: 0 };
   const refText = [
     activeReceipt.bankName,
     activeReceipt.referenceNo ? `Ref: ${activeReceipt.referenceNo}` : ''
@@ -1083,11 +1209,12 @@ async function generateReceiptPdfAndUpload() {
     const res = await callGasPost({
       action: 'uploadPdf',
       folderType: 'resit',
+      year: rcpYear,
       fileName,
       base64Data
     });
     if (res && res.status === 'ok') {
-      showToast('Resit disimpan ke folder Resit Google Drive!');
+      showToast(`Resit disimpan ke folder ${res.folderName || 'Resit'} Google Drive!`);
     }
   } else {
     showToast('PDF dimuat turun (Tetapkan URL Apps Script untuk simpan ke Drive).');
@@ -1097,12 +1224,13 @@ async function generateReceiptPdfAndUpload() {
 async function generateFinancialStatementPdf() {
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
-  const fromDate = document.getElementById('stmt-from').value || `${state.settings.year}-01-01`;
-  const toDate = document.getElementById('stmt-to').value || `${state.settings.year}-12-31`;
+  const stmtYear = Number(document.getElementById('stmt-year').value) || Number(state.settings.year);
+  const fromDate = document.getElementById('stmt-from').value || `${stmtYear}-01-01`;
+  const toDate = document.getElementById('stmt-to').value || `${stmtYear}-12-31`;
 
-  const fin = getFinancialSummary();
-  const filteredExpenses = state.expenses.filter(e => e.date >= fromDate && e.date <= toDate);
-  const filteredDonations = state.donations.filter(d => d.date >= fromDate && d.date <= toDate);
+  const fin = getFinancialSummary(stmtYear);
+  const filteredExpenses = getSessionExpenses(stmtYear).filter(e => e.date >= fromDate && e.date <= toDate);
+  const filteredDonations = getSessionDonations(stmtYear).filter(d => d.date >= fromDate && d.date <= toDate);
 
   doc.setFillColor(251, 191, 36);
   doc.rect(0, 0, 210, 24, 'F');
@@ -1122,7 +1250,7 @@ async function generateFinancialStatementPdf() {
     startY: 36,
     head: [['Perkara', 'Jumlah (RM)']],
     body: [
-      [`Baki awal pada 1 Jan ${state.settings.year}`, fin.opening.toFixed(2)],
+      [`Baki awal pada 1 Jan ${stmtYear}`, fin.opening.toFixed(2)],
       ['(+) Jumlah kutipan yuran ahli', fin.totalFees.toFixed(2)],
       ['(+) Jumlah sumbangan diterima', fin.totalDonations.toFixed(2)],
       ['(-) Jumlah perbelanjaan', fin.totalExpenses.toFixed(2)],
@@ -1177,10 +1305,10 @@ async function generateFinancialStatementPdf() {
   doc.addPage();
   doc.setFontSize(11);
   doc.setFont('helvetica', 'bold');
-  doc.text(`Kutipan yuran ahli ${state.settings.year}`, 14, 16);
+  doc.text(`Kutipan yuran ahli ${stmtYear}`, 14, 16);
 
   const memberMatrixBody = state.members.map(m => {
-    const st = getMemberStats(m);
+    const st = getMemberStats(m, stmtYear);
     const months = st.monthCells.map(c => {
       if (c.status === 'paid') return String(c.paid);
       if (c.status === 'partial') return String(c.paid);
@@ -1220,7 +1348,7 @@ async function generateFinancialStatementPdf() {
   doc.setFont('helvetica', 'normal');
   doc.text(`Pengerusi / Pemeriksa Kira-kira`, 125, sigY + 26);
 
-  const fileName = `Penyata_Kewangan_${state.settings.year}_${fromDate}_${toDate}.pdf`;
+  const fileName = `Penyata_Kewangan_${stmtYear}_${fromDate}_${toDate}.pdf`;
   doc.save(fileName);
   document.getElementById('modal-statement').classList.add('hidden');
 
@@ -1230,11 +1358,12 @@ async function generateFinancialStatementPdf() {
     const res = await callGasPost({
       action: 'uploadPdf',
       folderType: 'penyata',
+      year: stmtYear,
       fileName,
       base64Data
     });
     if (res && res.status === 'ok') {
-      showToast('Penyata Kewangan disimpan dalam Google Drive!');
+      showToast(`Penyata Kewangan disimpan ke folder ${res.folderName || 'Penyata'} Google Drive!`);
     }
   } else {
     showToast('Penyata Kewangan PDF telah dijana.');
@@ -1291,9 +1420,27 @@ async function pullFromGas() {
         state.expenses = json.data.expenses || [];
         state.donations = json.data.donations || [];
       }
-      if (json.data.settings && json.data.settings.schoolName) {
+      if (json.data.settings) {
         const currentGasUrl = state.settings.gasUrl;
-        state.settings = { ...state.settings, ...json.data.settings, gasUrl: currentGasUrl };
+        const hadLocalSchool = Boolean(state.settings.schoolName && state.settings.schoolName.trim());
+        const targetYear = hadLocalSchool
+          ? (Number(state.settings.year) || Number(json.data.settings.year) || new Date().getFullYear())
+          : (Number(json.data.settings.year) || Number(state.settings.year) || new Date().getFullYear());
+
+        state.settings = {
+          ...state.settings,
+          ...json.data.settings,
+          year: targetYear,
+          gasUrl: currentGasUrl
+        };
+        if (!state.settings.openingBalances || typeof state.settings.openingBalances !== 'object') {
+          state.settings.openingBalances = {};
+        }
+        const remoteYr = String(json.data.settings.year || targetYear);
+        if (state.settings.openingBalances[remoteYr] === undefined && Number(json.data.settings.openingBalance) > 0) {
+          state.settings.openingBalances[remoteYr] = Number(json.data.settings.openingBalance);
+        }
+        state.settings.openingBalance = getOpeningBalanceForYear(targetYear);
       }
       saveLocalState();
       renderAll();
@@ -1340,6 +1487,21 @@ function bindEvents() {
     applyLayoutMode(nextMode, true);
     showToast(`Mod paparan ditukar ke ${nextMode === 'laptop' ? 'Laptop' : 'Mobile'}`);
   });
+
+  // Quick Year Switcher in Header
+  document.getElementById('hdr-year-select').addEventListener('change', (e) => {
+    const newYear = Number(e.target.value);
+    if (!newYear) return;
+    state.settings.year = newYear;
+    state.settings.openingBalance = getOpeningBalanceForYear(newYear);
+    saveLocalState();
+    renderAll();
+    showToast(`Paparan ditukar ke sesi tahun ${newYear}`);
+  });
+
+  // Carry Forward Buttons (Kewangan & Tetapan)
+  document.getElementById('btn-carry-forward-fin').addEventListener('click', carryForwardFromPreviousYear);
+  document.getElementById('btn-carry-forward-set').addEventListener('click', carryForwardFromPreviousYear);
 
   // Navigation & Quick Goto
   document.querySelectorAll('.nav-btn[data-view]').forEach(btn => {
@@ -1406,20 +1568,20 @@ function bindEvents() {
 
   // Ikon pensel ✏️ di tab Kewangan supaya anda boleh ubah Baki Awal terus tanpa perlu masuk ke Tetapan
   document.getElementById('btn-edit-opening-inline').addEventListener('click', () => {
-    const currentVal = Number(state.settings.openingBalance) || 0;
+    const currentVal = getOpeningBalanceForYear(state.settings.year);
     const input = prompt(`Masukkan Baki Awal Tahun ${state.settings.year} (RM):`, currentVal.toFixed(2));
     if (input === null) return;
     const parsed = Number(input);
     if (isNaN(parsed) || parsed < 0) {
       return showToast('Sila masukkan jumlah RM yang sah.');
     }
-    state.settings.openingBalance = parsed;
+    setOpeningBalanceForYear(state.settings.year, parsed);
     saveLocalState();
     pushToGas();
     renderAll();
     showToast('Baki awal tahun dikemas kini!');
   });
-  
+
   // Rekod Payment
   document.getElementById('rekod-search-member').addEventListener('input', renderRekodMemberList);
   document.getElementById('btn-change-member').addEventListener('click', () => {
@@ -1500,7 +1662,16 @@ function bindEvents() {
     const startMonth = Number(document.getElementById('add-mem-start-month').value) || 1;
     const id = 'M' + Date.now().toString().slice(-5);
 
-    state.members.push({ id, name, phone, startMonth, endMonth: 12, status: 'aktif', archiveReason: '' });
+    state.members.push({
+      id,
+      name,
+      phone,
+      joinYear: Number(state.settings.year),
+      startMonth,
+      endMonth: 12,
+      status: 'aktif',
+      archiveReason: ''
+    });
     saveLocalState();
     pushToGas();
     renderAll();
@@ -1516,6 +1687,7 @@ function bindEvents() {
   document.getElementById('btn-run-import').addEventListener('click', () => {
     const lines = document.getElementById('import-mem-text').value.split('\n').map(l => l.trim()).filter(Boolean);
     if (lines.length === 0) return showToast('Senarai kosong.');
+    const joinYr = Number(state.settings.year);
     lines.forEach((line, idx) => {
       const [namePart, phonePart] = line.split(',');
       if (namePart && namePart.trim()) {
@@ -1523,6 +1695,7 @@ function bindEvents() {
           id: 'M' + (Date.now() + idx).toString().slice(-5),
           name: namePart.trim(),
           phone: (phonePart || '').trim(),
+          joinYear: joinYr,
           startMonth: 1,
           endMonth: 12,
           status: 'aktif',
@@ -1545,6 +1718,9 @@ function bindEvents() {
     m.phone = document.getElementById('edit-mem-phone').value.trim();
     m.startMonth = Number(document.getElementById('edit-mem-start').value) || 1;
     m.endMonth = Number(document.getElementById('edit-mem-end').value) || 12;
+    if (m.startMonth > 1) {
+      m.joinYear = Number(state.settings.year);
+    }
     saveLocalState();
     pushToGas();
     renderAll();
@@ -1604,8 +1780,10 @@ function bindEvents() {
     if (!reason || !amount || amount <= 0) {
       return showToast('Sila isi sebab dan jumlah perbelanjaan.');
     }
-    const voucherNo = `B-${state.settings.year}-${String(state.expenses.length + 1).padStart(4, '0')}`;
+    const sessionYear = Number(state.settings.year);
+    const voucherNo = `B-${sessionYear}-${String(getSessionExpenses(sessionYear).length + 1).padStart(4, '0')}`;
     state.expenses.push({
+      sessionYear,
       voucherNo,
       date: document.getElementById('exp-date').value || todayISO(),
       category: document.getElementById('exp-category').value,
@@ -1647,8 +1825,10 @@ function bindEvents() {
     if (!donor || !amount || amount <= 0) {
       return showToast('Sila isi nama penyumbang dan jumlah.');
     }
-    const receiptNo = `S-${state.settings.year}-${String(state.donations.length + 1).padStart(4, '0')}`;
+    const sessionYear = Number(state.settings.year);
+    const receiptNo = `S-${sessionYear}-${String(getSessionDonations(sessionYear).length + 1).padStart(4, '0')}`;
     state.donations.push({
+      sessionYear,
       receiptNo,
       date: document.getElementById('don-date').value || todayISO(),
       donor,
@@ -1703,11 +1883,14 @@ function bindEvents() {
 
   // Settings & Magic Link Buttons
   document.getElementById('btn-save-settings').addEventListener('click', () => {
+    const newYear = Number(document.getElementById('set-year').value) || new Date().getFullYear();
+    const openingVal = Number(document.getElementById('set-opening-balance').value) || 0;
+
     state.settings.schoolName = document.getElementById('set-school-name').value.trim();
     state.settings.clubName = document.getElementById('set-club-name').value.trim();
-    state.settings.year = Number(document.getElementById('set-year').value) || new Date().getFullYear();
+    state.settings.year = newYear;
     state.settings.monthlyFee = Number(document.getElementById('set-monthly-fee').value) || 0;
-    state.settings.openingBalance = Number(document.getElementById('set-opening-balance').value) || 0;
+    setOpeningBalanceForYear(newYear, openingVal);
     state.settings.treasurerName = document.getElementById('set-treasurer-name').value.trim();
     state.settings.auditorName = document.getElementById('set-auditor-name').value.trim();
     saveLocalState();
@@ -1787,7 +1970,7 @@ function bindEvents() {
 function renderReceiptHistory() {
   const q = document.getElementById('history-receipt-search').value.toLowerCase().trim();
   const listEl = document.getElementById('history-receipt-list');
-  const filtered = [...state.payments]
+  const filtered = [...getSessionPayments(state.settings.year)]
     .reverse()
     .filter(p =>
       p.receiptNo.toLowerCase().includes(q) ||
@@ -1797,7 +1980,7 @@ function renderReceiptHistory() {
     );
 
   if (filtered.length === 0) {
-    listEl.innerHTML = `<div class="locked-placeholder">Tiada rekod resit dijumpai.</div>`;
+    listEl.innerHTML = `<div class="locked-placeholder">Tiada rekod resit dijumpai bagi tahun ${state.settings.year}.</div>`;
     return;
   }
 
