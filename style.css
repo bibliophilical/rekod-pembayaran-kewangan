@@ -110,21 +110,43 @@ body {
 
 .icon-pill {
   background: rgba(255, 255, 255, 0.9);
-  border: none;
+  border: 1.5px solid transparent;
   border-radius: 999px;
-  padding: 6px 10px;
+  padding: 5px 10px;
   font-size: 11px;
   font-weight: 700;
   color: var(--navy);
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 5px;
   cursor: pointer;
   white-space: nowrap;
+  transition: all 0.2s ease;
 }
 
 .icon-pill:hover {
   background: #fff;
+}
+
+/* Status: Sudah Siap Sync */
+.icon-pill.is-synced {
+  background: #dcfce7;
+  color: #15803d;
+  border-color: #86efac;
+}
+
+/* Status: Sedang Sync */
+.icon-pill.is-syncing {
+  background: #dbeafe;
+  color: #1d4ed8;
+  border-color: #93c5fd;
+}
+
+/* Status: Gagal Sync */
+.icon-pill.is-error {
+  background: #fee2e2;
+  color: #b91c1c;
+  border-color: #fca5a5;
 }
 
 .sync-dot {
@@ -132,19 +154,29 @@ body {
   height: 8px;
   border-radius: 50%;
   background: #94a3b8;
+  flex-shrink: 0;
 }
 
-.sync-dot.online {
-  background: var(--success);
+.sync-icon-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
-.sync-dot.syncing {
-  background: #2563eb;
-  animation: pulse 1s infinite;
+.sync-icon-wrap svg.preview-icon {
+  width: 14px;
+  height: 14px;
 }
 
-@keyframes pulse {
-  50% { opacity: 0.3; }
+/* Animasi berputar untuk ikon refresh-cw semasa sedang sync */
+.icon-pill.is-syncing .sync-icon-wrap svg.lucide-refresh-cw {
+  animation: spinSync 1s linear infinite;
+}
+
+@keyframes spinSync {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
 .icon-circle {
