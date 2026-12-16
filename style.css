@@ -108,6 +108,31 @@ body {
   font-weight: 600;
 }
 
+.hdr-subtitle-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 1px;
+}
+
+.year-select {
+  background: var(--amber-soft);
+  color: #92400e;
+  border: 1px solid #fcd34d;
+  border-radius: 999px;
+  padding: 1px 6px;
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+  outline: none;
+}
+
+.year-select:hover,
+.year-select:focus {
+  border-color: var(--amber-dark);
+  background: #fde68a;
+}
+
 .icon-pill {
   background: rgba(255, 255, 255, 0.9);
   border: 1.5px solid transparent;
@@ -283,6 +308,13 @@ body {
 
 .inline-edit-btn:hover {
   background: rgba(255, 255, 255, 0.3);
+}
+
+.carry-forward-pill {
+  color: var(--amber);
+  font-weight: 700;
+  font-size: 10.5px;
+  padding: 2px 7px;
 }
 
 /* ==================== MAIN CONTENT ==================== */
@@ -741,6 +773,18 @@ h3 {
   font-weight: 700;
   color: var(--text);
   margin: 10px 0 5px;
+}
+
+.label-action-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 5px;
+}
+
+.label-action-row .field-label {
+  margin: 0;
 }
 
 .input-field {
