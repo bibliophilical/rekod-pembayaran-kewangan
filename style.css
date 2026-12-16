@@ -179,17 +179,6 @@ body {
   to { transform: rotate(360deg); }
 }
 
-.icon-circle {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  border: none;
-  background: rgba(255, 255, 255, 0.9);
-  font-size: 15px;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
 /* ==================== NAVIGATION (BOTTOM vs SIDEBAR) ==================== */
 .mode-mobile .main-nav {
   position: fixed;
