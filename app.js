@@ -415,20 +415,62 @@ function renderAll() {
   renderSettingsForm();
 }
 
+const SVG_SYNCING = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-refresh-cw preview-icon"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>`;
+
+const SVG_SYNCED = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-cloud-check preview-icon"><path d="m17 15-5.5 5.5L9 18"/><path d="M5.516 16.07A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 3.501 7.327"/></svg>`;
+
+const SVG_LOCAL = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-cloud-exclamation-point preview-icon"><path d="M12 12v4"/><path d="M12 20h.01"/><path d="M8.128 16.949A7 7 0 1 1 15.71 8h1.79a1 1 0 0 1 0 9h-1.642"/></svg>`;
+
+function setSyncStatus(status) {
+  const pill = document.getElementById('sync-indicator');
+  const dot = document.getElementById('sync-dot');
+  const lbl = document.getElementById('sync-label');
+  const iconWrap = document.getElementById('sync-icon-wrap');
+  if (!pill || !lbl || !iconWrap) return;
+
+  pill.classList.remove('is-synced', 'is-syncing', 'is-error');
+
+  if (status === 'syncing') {
+    pill.classList.add('is-syncing');
+    pill.title = 'Sedang menyegerak data dengan Google Sheets...';
+    dot.classList.add('hidden');
+    lbl.textContent = 'Menyegerak...';
+    iconWrap.innerHTML = SVG_SYNCING;
+    iconWrap.classList.remove('hidden');
+  } else if (status === 'synced') {
+    pill.classList.add('is-synced');
+    pill.title = 'Data disegerakkan. Klik untuk segerak semula sekarang.';
+    dot.classList.add('hidden');
+    lbl.textContent = 'Tersegerak';
+    iconWrap.innerHTML = SVG_SYNCED;
+    iconWrap.classList.remove('hidden');
+  } else if (status === 'error') {
+    pill.classList.add('is-error');
+    pill.title = 'Gagal menyegerak. Klik untuk cuba semula.';
+    dot.classList.add('hidden');
+    lbl.textContent = 'Gagal Sync';
+    iconWrap.innerHTML = SVG_SYNCING;
+    iconWrap.classList.remove('hidden');
+  } else {
+    // Mod Lokal (tiada URL Google Apps Script)
+    pill.title = 'Mod Lokal. Klik untuk sambungkan Google Sheets.';
+    dot.classList.add('hidden');
+    lbl.textContent = 'Mod Lokal';
+    iconWrap.innerHTML = SVG_LOCAL;
+    iconWrap.classList.remove('hidden');
+  }
+}
+
 function renderHeader() {
   const school = state.settings.schoolName.trim() || 'Nama Sekolah Belum Diisi';
   const club = state.settings.clubName.trim() || 'Kelab Staf';
   document.getElementById('hdr-school-name').textContent = school;
   document.getElementById('hdr-club-subtitle').textContent = `${club} · Yuran ${state.settings.year}`;
 
-  const dot = document.getElementById('sync-dot');
-  const lbl = document.getElementById('sync-label');
   if (state.settings.gasUrl) {
-    dot.classList.add('online');
-    lbl.textContent = 'Sheets';
+    setSyncStatus('synced');
   } else {
-    dot.classList.remove('online');
-    lbl.textContent = 'Lokal';
+    setSyncStatus('local');
   }
 }
 
@@ -1200,8 +1242,7 @@ async function generateFinancialStatementPdf() {
 // ==================== GOOGLE APPS SCRIPT SYNC ====================
 async function callGasPost(payload) {
   if (!state.settings.gasUrl) return null;
-  const dot = document.getElementById('sync-dot');
-  dot.classList.add('syncing');
+  setSyncStatus('syncing');
   try {
     const res = await fetch(state.settings.gasUrl, {
       method: 'POST',
@@ -1209,10 +1250,10 @@ async function callGasPost(payload) {
       body: JSON.stringify(payload)
     });
     const json = await res.json();
-    dot.classList.remove('syncing');
+    setSyncStatus(json && json.status === 'ok' ? 'synced' : 'error');
     return json;
   } catch (err) {
-    dot.classList.remove('syncing');
+    setSyncStatus('error');
     console.error('GAS sync error:', err);
     showToast('Ralat sambungan ke Google Apps Script.');
     return null;
@@ -1236,12 +1277,10 @@ async function pushToGas() {
 
 async function pullFromGas() {
   if (!state.settings.gasUrl) return;
-  const dot = document.getElementById('sync-dot');
-  dot.classList.add('syncing');
+  setSyncStatus('syncing');
   try {
     const res = await fetch(`${state.settings.gasUrl}?action=getAll`);
     const json = await res.json();
-    dot.classList.remove('syncing');
     if (json.status === 'ok' && json.data) {
       const hasRemoteMembers = Array.isArray(json.data.members) && json.data.members.length > 0;
       if (hasRemoteMembers) {
@@ -1256,12 +1295,15 @@ async function pullFromGas() {
       }
       saveLocalState();
       renderAll();
+      setSyncStatus('synced');
       if (hasRemoteMembers) {
         showToast('Data dikemas kini daripada Google Sheets.');
       }
+    } else {
+      setSyncStatus('error');
     }
   } catch (e) {
-    dot.classList.remove('syncing');
+    setSyncStatus('error');
   }
 }
 
