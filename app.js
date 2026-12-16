@@ -436,28 +436,28 @@ function setSyncStatus(status) {
     pill.classList.add('is-syncing');
     pill.title = 'Sedang menyegerak data dengan Google Sheets...';
     dot.classList.add('hidden');
-    lbl.textContent = 'Menyegerak...';
+    lbl.textContent = 'Syncing...';
     iconWrap.innerHTML = SVG_SYNCING;
     iconWrap.classList.remove('hidden');
   } else if (status === 'synced') {
     pill.classList.add('is-synced');
     pill.title = 'Data disegerakkan. Klik untuk segerak semula sekarang.';
     dot.classList.add('hidden');
-    lbl.textContent = 'Tersegerak';
+    lbl.textContent = 'Synced';
     iconWrap.innerHTML = SVG_SYNCED;
     iconWrap.classList.remove('hidden');
   } else if (status === 'error') {
     pill.classList.add('is-error');
     pill.title = 'Gagal segerak. Klik untuk cuba semula.';
     dot.classList.add('hidden');
-    lbl.textContent = 'Gagal Segerak';
+    lbl.textContent = 'Sync Failed';
     iconWrap.innerHTML = SVG_ERROR;
     iconWrap.classList.remove('hidden');
   } else {
     // Mod Lokal (tiada URL Google Apps Script)
     pill.title = 'Mod Lokal. Klik untuk sambungkan Google Sheets.';
     dot.classList.add('hidden');
-    lbl.textContent = 'Mod Lokal';
+    lbl.textContent = 'Local Mode';
     iconWrap.innerHTML = SVG_LOCAL;
     iconWrap.classList.remove('hidden');
   }
