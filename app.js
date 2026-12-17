@@ -828,24 +828,6 @@ function renderBankGrid() {
   }).join('');
 }
 
-  grid.innerHTML = filtered.map(bank => {
-    const isActive = selectedBankName === bank.name ? 'active' : '';
-    const imgSrc = `${BANK_ICON_BASE}${encodeURIComponent(bank.folder)}/Square.png`;
-    return `
-      <button type="button" class="bank-btn ${isActive}" data-bank="${escapeHtml(bank.name)}">
-        <img
-          src="${imgSrc}"
-          alt="${escapeHtml(bank.name)}"
-          class="bank-logo"
-          loading="lazy"
-          onerror="this.style.display='none'"
-        />
-        <span>${escapeHtml(bank.name)}</span>
-      </button>
-    `;
-  }).join('');
-}
-
 async function loadBankFoldersFromGitHub() {
   const cached = localStorage.getItem(BANK_FOLDERS_CACHE_KEY);
   if (cached) {
