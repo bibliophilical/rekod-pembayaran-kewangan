@@ -1045,8 +1045,12 @@ h3 {
 
 .method-grid {
   display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.mode-laptop .method-grid {
   grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
 }
 
 .method-btn {
