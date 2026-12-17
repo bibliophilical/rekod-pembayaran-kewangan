@@ -810,14 +810,23 @@ function renderBankGrid() {
   const grid = document.getElementById('bank-grid');
   if (!grid) return;
 
-  const searchInput = document.getElementById('bank-search-input');
-  const q = searchInput ? searchInput.value.toLowerCase().trim() : '';
-
-  const filtered = MALAYSIA_BANKS.filter(b => b.name.toLowerCase().includes(q));
-  if (filtered.length === 0) {
-    grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:#64748b;font-size:12px;padding:12px;">Tiada bank dijumpai.</div>`;
-    return;
-  }
+  grid.innerHTML = MALAYSIA_BANKS.map(bank => {
+    const isActive = selectedBankName === bank.name ? 'active' : '';
+    const imgSrc = `${BANK_ICON_BASE}${encodeURIComponent(bank.folder)}/Square.png`;
+    return `
+      <button type="button" class="bank-btn ${isActive}" data-bank="${escapeHtml(bank.name)}">
+        <img
+          src="${imgSrc}"
+          alt="${escapeHtml(bank.name)}"
+          class="bank-logo"
+          loading="lazy"
+          onerror="this.style.display='none'"
+        />
+        <span>${escapeHtml(bank.name)}</span>
+      </button>
+    `;
+  }).join('');
+}
 
   grid.innerHTML = filtered.map(bank => {
     const isActive = selectedBankName === bank.name ? 'active' : '';
@@ -1150,8 +1159,6 @@ function handleRecordPayment() {
   document.getElementById('pay-notes').value = '';
   document.getElementById('pay-ref-no').value = '';
   selectedBankName = '';
-  const bankSearchEl = document.getElementById('bank-search-input');
-  if (bankSearchEl) bankSearchEl.value = '';
   document.getElementById('overpayment-alert-box').classList.add('hidden');
   renderAll();
 
@@ -1703,11 +1710,6 @@ function bindEvents() {
       }
     });
   });
-
-  const bankSearchInput = document.getElementById('bank-search-input');
-  if (bankSearchInput) {
-    bankSearchInput.addEventListener('input', renderBankGrid);
-  }
 
   const bankGrid = document.getElementById('bank-grid');
   if (bankGrid) {
