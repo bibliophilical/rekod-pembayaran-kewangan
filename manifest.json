@@ -1,0 +1,25 @@
+{
+  "name": "Sistem Kutipan Yuran Kelab Staf",
+  "short_name": "Yuran Kelab",
+  "description": "Aplikasi pengurusan kutipan yuran, resit dan kewangan kelab sekolah.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "favicon.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "favicon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
